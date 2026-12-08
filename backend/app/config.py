@@ -1,0 +1,24 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SECRET = "dev-only-insecure-secret-change-me"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="BIRGE_", extra="ignore")
+
+    database_url: str = "sqlite:///./birge.db"
+    secret_key: str = DEV_SECRET
+    environment: str = "development"
+    access_token_minutes: int = 480
+    cookie_secure: bool = False
+    cookie_name: str = "birge_session"
+    cors_origins: str = "http://localhost:3000"
+    # Optional fixed date (YYYY-MM-DD) used by the seed script for reproducible demos.
+    seed_reference_date: str | None = None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

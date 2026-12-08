@@ -1,0 +1,288 @@
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+Role = Literal["admin", "specialist", "parent"]
+ChildStatus = Literal["active", "paused", "closed"]
+PlanStatus = Literal["draft", "active", "on_hold", "completed", "archived"]
+GoalStatus = Literal["not_started", "in_progress", "milestone_reached", "needs_review", "discontinued"]
+ActivityStatus = Literal["pending", "in_progress", "completed", "cancelled"]
+ConsentType = Literal["data_processing", "parent_portal_access"]
+ConsentStatus = Literal["pending", "granted", "withdrawn"]
+
+
+class In(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---- auth / users
+class LoginIn(In):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=200)
+
+
+class OrgOut(Out):
+    id: int
+    name: str
+
+
+class UserBrief(Out):
+    id: int
+    full_name: str
+    email: str
+
+
+class UserOut(UserBrief):
+    role: Role
+    is_active: bool
+
+
+class MeOut(BaseModel):
+    user: UserBrief
+    role: Role
+    organization: OrgOut
+
+
+class UserCreate(In):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=200)
+    role: Literal["specialist", "parent"]
+    password: str = Field(min_length=10, max_length=200)
+
+
+class UserUpdate(In):
+    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=10, max_length=200)
+
+
+# ---- children
+class ChildCreate(In):
+    case_code: str = Field(min_length=1, max_length=40)
+    display_name: str = Field(min_length=1, max_length=120)
+    age_range: str | None = Field(default=None, max_length=20)
+    admin_notes: str | None = Field(default=None, max_length=2000)
+    specialist_ids: list[int] = []
+    parent_ids: list[int] = []
+
+
+class ChildUpdate(In):
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    age_range: str | None = Field(default=None, max_length=20)
+    status: ChildStatus | None = None
+    admin_notes: str | None = Field(default=None, max_length=2000)
+
+
+class IdList(In):
+    ids: list[int]
+
+
+class ConsentIn(In):
+    consent_type: ConsentType
+    status: Literal["granted", "withdrawn"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ConsentOut(Out):
+    id: int
+    child_id: int
+    consent_type: ConsentType
+    status: ConsentStatus
+    granted_at: datetime | None
+    withdrawn_at: datetime | None
+    created_at: datetime
+    note: str | None
+    parent: UserBrief | None = None
+    recorded_by: UserBrief | None = None
+
+
+class ChildOut(BaseModel):
+    id: int
+    case_code: str
+    display_name: str
+    age_range: str | None
+    status: ChildStatus
+    admin_notes: str | None = None
+    specialists: list[UserBrief]
+    parents: list[UserBrief]
+    active_plan: "PlanBrief | None" = None
+    consents: dict[str, str]  # consent_type -> latest status
+    created_at: datetime
+
+
+# ---- plans / goals / activities
+class PlanBrief(Out):
+    id: int
+    title: str
+    status: PlanStatus
+    review_date: date | None
+
+
+class PlanCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    review_date: date | None = None
+    status: Literal["draft", "active"] = "draft"
+    specialist_ids: list[int] = []
+
+
+class PlanUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    review_date: date | None = None
+    status: PlanStatus | None = None
+    specialist_ids: list[int] | None = None
+
+
+class GoalCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    expected_outcome: str | None = Field(default=None, max_length=4000)
+    baseline: str | None = Field(default=None, max_length=4000)
+    target_milestone: str | None = Field(default=None, max_length=4000)
+    review_date: date | None = None
+    approved_for_parent: bool = False
+
+
+class GoalUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    expected_outcome: str | None = Field(default=None, max_length=4000)
+    baseline: str | None = Field(default=None, max_length=4000)
+    target_milestone: str | None = Field(default=None, max_length=4000)
+    review_date: date | None = None
+    approved_for_parent: bool | None = None
+
+
+class MilestoneIn(In):
+    status: GoalStatus
+    note: str = Field(min_length=1, max_length=4000)
+    next_review_date: date | None = None
+
+
+class MilestoneOut(Out):
+    id: int
+    status: GoalStatus
+    note: str
+    recorded_at: datetime
+    recorded_by: UserBrief
+
+
+class ActivityCounts(BaseModel):
+    total: int
+    completed: int
+
+
+class GoalOut(Out):
+    id: int
+    plan_id: int
+    title: str
+    description: str | None
+    expected_outcome: str | None
+    baseline: str | None
+    target_milestone: str | None
+    status: GoalStatus
+    review_date: date | None
+    approved_for_parent: bool
+    milestones: list[MilestoneOut] = []
+    activity_counts: ActivityCounts | None = None
+
+
+class FeedbackIn(In):
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class FeedbackOut(Out):
+    id: int
+    content: str
+    created_at: datetime
+    author: UserBrief
+
+
+class ActivityCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    instructions: str | None = Field(default=None, max_length=4000)
+    goal_id: int | None = None
+    assignee_id: int | None = None
+    due_date: date | None = None
+
+
+class ActivityUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    instructions: str | None = Field(default=None, max_length=4000)
+    goal_id: int | None = None
+    assignee_id: int | None = None
+    due_date: date | None = None
+    status: ActivityStatus | None = None
+
+
+class ActivityOut(BaseModel):
+    id: int
+    plan_id: int
+    child_id: int
+    child_code: str
+    goal_id: int | None
+    goal_title: str | None
+    title: str
+    instructions: str | None
+    assignee: UserBrief | None
+    due_date: date | None
+    status: ActivityStatus
+    is_overdue: bool
+    created_at: datetime
+    completed_at: datetime | None
+    feedback: list[FeedbackOut] = []
+
+
+class PlanOut(BaseModel):
+    id: int
+    child_id: int
+    child_code: str
+    title: str
+    description: str | None
+    status: PlanStatus
+    review_date: date | None
+    created_at: datetime
+    updated_at: datetime
+    specialists: list[UserBrief]
+    goals: list[GoalOut]
+    activities: list[ActivityOut]
+
+
+class ObservationIn(In):
+    session_date: date
+    goal_id: int | None = None
+    activities_performed: str | None = Field(default=None, max_length=4000)
+    observations: str = Field(min_length=1, max_length=6000)
+    follow_up: str | None = Field(default=None, max_length=4000)
+
+
+class ObservationOut(Out):
+    id: int
+    plan_id: int
+    child_id: int
+    goal_id: int | None
+    goal_title: str | None = None
+    session_date: date
+    activities_performed: str | None
+    observations: str
+    follow_up: str | None
+    created_at: datetime
+    specialist: UserBrief
+
+
+class AuditOut(BaseModel):
+    id: int
+    action: str
+    entity_type: str | None
+    entity_id: int | None
+    child_id: int | None
+    child_code: str | None
+    actor: UserBrief | None
+    detail: dict | None
+    created_at: datetime

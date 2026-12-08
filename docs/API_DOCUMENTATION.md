@@ -1,0 +1,41 @@
+# API documentation
+
+Interactive OpenAPI docs are served by the running backend at `http://localhost:8000/api/docs`.
+All endpoints are under `/api`. Authentication: httpOnly cookie `birge_session` set by login (a `Authorization: Bearer <token>` header is also accepted).
+Errors: `{"detail": "..."}`; validation errors: `{"detail": "Validation failed", "errors": [{"field", "message"}]}`.
+Status codes: 401 unauthenticated, 403 role not allowed / consent gate, 404 not found **or not accessible**, 409 business-rule conflict, 422 validation.
+
+| Method & path | Roles | Description |
+|---|---|---|
+| `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | all | Session |
+| `GET /users?role=` | admin (all), specialist (colleagues only) | List users in own org |
+| `POST /users` · `PATCH /users/{id}` | admin | Create user (specialist/parent); activate/deactivate, rename, reset password |
+| `GET /children?status=&q=` | all (scoped) | Cases visible to the caller |
+| `POST /children` | admin | Create case (starts with pending consents) |
+| `GET /children/{id}` | all (scoped) | Case profile; audited as `child.view` |
+| `PATCH /children/{id}` · `PUT /children/{id}/specialists` · `PUT /children/{id}/parents` | admin | Edit, assign |
+| `GET/POST /children/{id}/consents` | admin, parent (own child) | Consent history / record granted or withdrawn |
+| `GET /plans?child_id=&status=` · `GET /plans/{id}` | all (scoped; parents: non-draft, approved goals only) | Plans with goals and activities |
+| `POST /children/{id}/plans` · `PATCH /plans/{id}` | assigned specialist + data consent | Create/edit plan, status changes (one active plan per case) |
+| `POST /plans/{id}/goals` · `GET/PATCH /goals/{id}` | assigned specialist (write) | Goals |
+| `POST /goals/{id}/milestones` | assigned specialist | Document milestone; the **only** way goal status changes |
+| `GET /activities?child_id=&plan_id=&status=&assignee_id=&overdue=` | all (scoped) | Filterable list; open items first |
+| `POST /plans/{id}/activities` · `PATCH /activities/{id}` | assigned specialist | Create/edit/assign (cannot set `completed` here) |
+| `POST /activities/{id}/complete` · `/reopen` | assigned specialist, or the parent the activity is assigned to | Sets/clears `completed_at` |
+| `POST /activities/{id}/feedback` | specialist, parent | Parent feedback |
+| `GET /observations?child_id=` · `POST /plans/{id}/observations` | read: admin, specialist; write: assigned specialist | Session observations (not visible to parents) |
+| `GET /dashboard` | admin (organization), specialist (caseload) | Metrics from live data |
+| `GET /children/{id}/progress` | all (scoped; parent view filtered) | Progress engine output |
+| `GET /children/{id}/report` | admin, specialist | Printable report data; audited |
+| `GET /audit?action=&child_id=&limit=` | admin | Audit events for own org |
+
+## Example
+```http
+POST /api/auth/login
+{"email": "aigerim@birge.demo", "password": "BirgeDemo2026!"}
+→ 200 {"user": {...}, "role": "specialist", "organization": {...}}   (+ Set-Cookie: birge_session=…; HttpOnly; SameSite=Lax)
+
+POST /api/goals/12/milestones
+{"status": "milestone_reached", "note": "Greeted peers unprompted on 4 of 5 days."}
+→ 201 {goal with milestones[]}
+```

@@ -1,0 +1,88 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+
+from app.db import Base, get_db, make_engine
+from app.main import app
+from app.models import ChildProfile
+from app.seed import ACCOUNTS, DEMO_PASSWORD, seed
+
+
+@pytest.fixture()
+def db_factory():
+    engine = make_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    with factory() as s:
+        seed(s)
+    yield factory
+    engine.dispose()
+
+
+@pytest.fixture()
+def db(db_factory):
+    with db_factory() as s:
+        yield s
+
+
+@pytest.fixture()
+def make_client(db_factory):
+    clients: list[TestClient] = []
+
+    def override():
+        s = db_factory()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = override
+
+    def _make(account: str | None = None) -> TestClient:
+        c = TestClient(app)
+        clients.append(c)
+        if account:
+            r = c.post("/api/auth/login", json={"email": ACCOUNTS[account][0], "password": DEMO_PASSWORD})
+            assert r.status_code == 200, r.text
+        return c
+
+    yield _make
+    for c in clients:
+        c.close()
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def admin(make_client):
+    return make_client("admin")
+
+
+@pytest.fixture()
+def spec1(make_client):
+    return make_client("specialist1")
+
+
+@pytest.fixture()
+def spec2(make_client):
+    return make_client("specialist2")
+
+
+@pytest.fixture()
+def parent1(make_client):
+    return make_client("parent1")
+
+
+@pytest.fixture()
+def parent2(make_client):
+    return make_client("parent2")
+
+
+@pytest.fixture()
+def cases(db):
+    """case_code -> child id"""
+    return {c.case_code: c.id for c in db.query(ChildProfile).all()}
+
+
+def plan_of(client, child_id, status="active"):
+    plans = client.get("/api/plans", params={"child_id": child_id, "status": status}).json()
+    return plans[0] if plans else None

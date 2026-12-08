@@ -9,7 +9,7 @@ Completing activities NEVER changes a goal's status.
 """
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -27,6 +27,7 @@ from app.models import (
 OPEN_STATUSES = ("pending", "in_progress")
 CLOSED_GOAL_STATUSES = ("milestone_reached", "discontinued")
 REVIEW_WINDOW_DAYS = 14
+ALMATY = timezone(timedelta(hours=5))  # Kazakhstan calendar used for "today" and week buckets
 
 
 def is_overdue(a: Activity, today: date) -> bool:
@@ -58,11 +59,7 @@ def goal_review_reason(g: Goal, today: date) -> str | None:
 
 
 def plan_review_due(p: SupportPlan, today: date) -> bool:
-    return (
-        p.status == "active"
-        and p.review_date is not None
-        and p.review_date <= today + timedelta(days=REVIEW_WINDOW_DAYS)
-    )
+    return p.status == "active" and p.review_date is not None and p.review_date <= today + timedelta(days=REVIEW_WINDOW_DAYS)
 
 
 def _week_start(d: date) -> date:
@@ -84,9 +81,7 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
     plans = list(db.scalars(plan_stmt))
     goals = [g for p in plans for g in p.goals if (g.approved_for_parent or not parent_view)]
     visible_goal_ids = {g.id for g in goals}
-    activities = [
-        a for p in plans for a in p.activities if not parent_view or a.goal_id is None or a.goal_id in visible_goal_ids
-    ]
+    activities = [a for p in plans for a in p.activities if not parent_view or a.goal_id is None or a.goal_id in visible_goal_ids]
 
     by_status: dict[str, int] = defaultdict(int)
     for g in goals:
@@ -96,13 +91,9 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
     for g in goals:
         reason = goal_review_reason(g, today)
         if reason:
-            needs_review.append(
-                {"goal_id": g.id, "title": g.title, "review_date": g.review_date, "reason": reason}
-            )
+            needs_review.append({"goal_id": g.id, "title": g.title, "review_date": g.review_date, "reason": reason})
 
-    milestones = sorted(
-        (m for g in goals for m in g.milestones), key=lambda m: m.recorded_at, reverse=True
-    )
+    milestones = sorted((m for g in goals for m in g.milestones), key=lambda m: m.recorded_at, reverse=True)
     history = [
         {
             "goal_id": m.goal_id,
@@ -121,22 +112,25 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
     counts = {w: 0 for w in weeks}
     for a in activities:
         if a.status == "completed" and a.completed_at:
-            w = _week_start(a.completed_at.date())
+            w = _week_start(a.completed_at.astimezone(ALMATY).date())
             if w in counts:
                 counts[w] += 1
     weekly = [{"week_start": w, "completed": counts[w]} for w in weeks]
 
     events: list[dict] = []
     for m in milestones[:10]:
-        events.append({"type": "milestone", "at": m.recorded_at,
-                       "text": f"Milestone documented: {next(g.title for g in goals if g.id == m.goal_id)}"})
+        events.append(
+            {
+                "type": "milestone",
+                "at": m.recorded_at,
+                "text": f"Milestone documented: {next(g.title for g in goals if g.id == m.goal_id)}",
+            }
+        )
     for a in activities:
         if a.status == "completed" and a.completed_at:
-            events.append({"type": "activity_completed", "at": a.completed_at,
-                           "text": f"Activity completed: {a.title}"})
+            events.append({"type": "activity_completed", "at": a.completed_at, "text": f"Activity completed: {a.title}"})
         for f in a.feedback:
-            events.append({"type": "feedback", "at": f.created_at,
-                           "text": f"Feedback from {f.author.full_name} on: {a.title}"})
+            events.append({"type": "feedback", "at": f.created_at, "text": f"Feedback from {f.author.full_name} on: {a.title}"})
     obs_count = None
     if not parent_view:
         obs = list(
@@ -148,8 +142,13 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
         )
         obs_count = len(obs)
         for o in obs[:5]:
-            events.append({"type": "observation", "at": o.created_at,
-                           "text": f"Session observation recorded ({o.session_date.isoformat()})"})
+            events.append(
+                {
+                    "type": "observation",
+                    "at": o.created_at,
+                    "text": f"Session observation recorded ({o.session_date.isoformat()})",
+                }
+            )
     events.sort(key=lambda e: e["at"], reverse=True)
 
     return {
@@ -196,9 +195,7 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
     for p in active_plans:
         reasons = []
         if plan_review_due(p, today):
-            reasons.append(
-                f"Plan review {'overdue' if p.review_date < today else 'due'} {p.review_date.isoformat()}"
-            )
+            reasons.append(f"Plan review {'overdue' if p.review_date < today else 'due'} {p.review_date.isoformat()}")
         for g in p.goals:
             r = goal_review_reason(g, today)
             if r:
@@ -213,40 +210,69 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
     recent: list[dict] = []
     if child_ids:
         for m in db.scalars(
-            select(GoalMilestone).join(Goal).join(SupportPlan)
+            select(GoalMilestone)
+            .join(Goal)
+            .join(SupportPlan)
             .where(SupportPlan.child_id.in_(child_ids))
             .options(selectinload(GoalMilestone.goal).selectinload(Goal.plan))
-            .order_by(GoalMilestone.recorded_at.desc()).limit(8)
+            .order_by(GoalMilestone.recorded_at.desc())
+            .limit(8)
         ):
-            recent.append({"type": "milestone", "at": m.recorded_at,
-                           "case_code": child_by_id[m.goal.plan.child_id].case_code,
-                           "text": f"Milestone documented for '{m.goal.title}'"})
+            recent.append(
+                {
+                    "type": "milestone",
+                    "at": m.recorded_at,
+                    "case_code": child_by_id[m.goal.plan.child_id].case_code,
+                    "text": f"Milestone documented for '{m.goal.title}'",
+                }
+            )
         for a in db.scalars(
-            select(Activity).join(SupportPlan)
+            select(Activity)
+            .join(SupportPlan)
             .where(SupportPlan.child_id.in_(child_ids), Activity.status == "completed")
             .options(selectinload(Activity.plan))
-            .order_by(Activity.completed_at.desc()).limit(8)
+            .order_by(Activity.completed_at.desc())
+            .limit(8)
         ):
-            recent.append({"type": "activity_completed", "at": a.completed_at,
-                           "case_code": child_by_id[a.plan.child_id].case_code,
-                           "text": f"Activity completed: {a.title}"})
+            recent.append(
+                {
+                    "type": "activity_completed",
+                    "at": a.completed_at,
+                    "case_code": child_by_id[a.plan.child_id].case_code,
+                    "text": f"Activity completed: {a.title}",
+                }
+            )
         for f in db.scalars(
-            select(ActivityFeedback).join(Activity).join(SupportPlan)
+            select(ActivityFeedback)
+            .join(Activity)
+            .join(SupportPlan)
             .where(SupportPlan.child_id.in_(child_ids))
             .options(selectinload(ActivityFeedback.author), selectinload(ActivityFeedback.activity).selectinload(Activity.plan))
-            .order_by(ActivityFeedback.created_at.desc()).limit(8)
+            .order_by(ActivityFeedback.created_at.desc())
+            .limit(8)
         ):
-            recent.append({"type": "feedback", "at": f.created_at,
-                           "case_code": child_by_id[f.activity.plan.child_id].case_code,
-                           "text": f"Feedback from {f.author.full_name}: {f.activity.title}"})
+            recent.append(
+                {
+                    "type": "feedback",
+                    "at": f.created_at,
+                    "case_code": child_by_id[f.activity.plan.child_id].case_code,
+                    "text": f"Feedback from {f.author.full_name}: {f.activity.title}",
+                }
+            )
         for o in db.scalars(
             select(SessionObservation)
             .where(SessionObservation.child_id.in_(child_ids))
-            .order_by(SessionObservation.created_at.desc()).limit(8)
+            .order_by(SessionObservation.created_at.desc())
+            .limit(8)
         ):
-            recent.append({"type": "observation", "at": o.created_at,
-                           "case_code": child_by_id[o.child_id].case_code,
-                           "text": f"Session observation recorded ({o.session_date.isoformat()})"})
+            recent.append(
+                {
+                    "type": "observation",
+                    "at": o.created_at,
+                    "case_code": child_by_id[o.child_id].case_code,
+                    "text": f"Session observation recorded ({o.session_date.isoformat()})",
+                }
+            )
     recent.sort(key=lambda e: e["at"], reverse=True)
 
     return {

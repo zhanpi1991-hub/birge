@@ -49,17 +49,18 @@ def create_user(data: UserCreate, p: Principal = Depends(require_roles("admin"))
         db.rollback()
         raise HTTPException(status_code=409, detail="A user with this email already exists") from None
     db.add(Membership(user_id=u.id, organization_id=p.org_id, role=data.role))
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="user.create", entity_type="user",
-                 entity_id=u.id, detail={"role": data.role})
+    audit.record(
+        db, org_id=p.org_id, actor_id=p.id, action="user.create", entity_type="user", entity_id=u.id, detail={"role": data.role}
+    )
     db.commit()
     return _out(u, data.role)
 
 
 @router.patch("/{user_id}", response_model=UserOut)
-def update_user(user_id: int, data: UserUpdate, p: Principal = Depends(require_roles("admin")),
-                db: Session = Depends(get_db)):
+def update_user(user_id: int, data: UserUpdate, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     row = db.execute(
-        select(User, Membership).join(Membership, Membership.user_id == User.id)
+        select(User, Membership)
+        .join(Membership, Membership.user_id == User.id)
         .where(User.id == user_id, Membership.organization_id == p.org_id)
     ).first()
     if not row:
@@ -77,7 +78,8 @@ def update_user(user_id: int, data: UserUpdate, p: Principal = Depends(require_r
     if data.password is not None:
         u.password_hash = hash_password(data.password)
         changed.append("password")
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="user.update", entity_type="user",
-                 entity_id=u.id, detail={"fields": changed})
+    audit.record(
+        db, org_id=p.org_id, actor_id=p.id, action="user.update", entity_type="user", entity_id=u.id, detail={"fields": changed}
+    )
     db.commit()
     return _out(u, m.role)

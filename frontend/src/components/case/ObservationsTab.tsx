@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, todayAlmaty } from "@/lib/format";
 import type { Child, Observation, Plan } from "@/lib/types";
 import { AsyncBoundary, Button, Card, EmptyState, ModalForm, SelectField, TextArea, TextField, useAsync } from "../ui";
 
@@ -46,7 +46,7 @@ export function ObservationsTab({ child, plans, role }: { child: Child; plans: P
 }
 
 function ObservationForm({ plan, onClose, onDone }: { plan: Plan; onClose: () => void; onDone: () => void }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayAlmaty();
   const [f, setF] = useState({ session_date: today, goal_id: "", activities_performed: "", observations: "", follow_up: "" });
   return (
     <ModalForm title="Record session observation" submitLabel="Save observation" onClose={onClose} wide

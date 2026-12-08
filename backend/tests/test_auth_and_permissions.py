@@ -64,28 +64,41 @@ def test_deactivated_user_cannot_use_existing_session_or_login(make_client, admi
 
 
 def test_role_cannot_be_declared_by_client(parent1):
-    r = parent1.post("/api/users", json={"email": "x@y.kz", "full_name": "X", "role": "admin",
-                                         "password": "longenough-pass"})
+    r = parent1.post("/api/users", json={"email": "x@y.kz", "full_name": "X", "role": "admin", "password": "longenough-pass"})
     assert r.status_code == 403
     # a "role" field smuggled into a login payload is rejected outright
-    r = parent1.post("/api/auth/login", json={"email": "madina@birge.demo", "password": DEMO_PASSWORD,
-                                              "role": "admin"})
+    r = parent1.post("/api/auth/login", json={"email": "madina@birge.demo", "password": DEMO_PASSWORD, "role": "admin"})
     assert r.status_code == 422
 
 
 def test_admin_user_management(admin, make_client):
-    r = admin.post("/api/users", json={"email": "New.Spec@birge.demo", "full_name": "New Specialist",
-                                       "role": "specialist", "password": "a-long-password-1"})
+    r = admin.post(
+        "/api/users",
+        json={
+            "email": "New.Spec@birge.demo",
+            "full_name": "New Specialist",
+            "role": "specialist",
+            "password": "a-long-password-1",
+        },
+    )
     assert r.status_code == 201
     assert r.json()["email"] == "new.spec@birge.demo"
     assert "password" not in r.text
-    assert admin.post("/api/users", json={"email": "new.spec@birge.demo", "full_name": "Dup",
-                                          "role": "specialist", "password": "a-long-password-1"}).status_code == 409
-    assert admin.post("/api/users", json={"email": "weak@birge.demo", "full_name": "Weak",
-                                          "role": "parent", "password": "short"}).status_code == 422
+    assert (
+        admin.post(
+            "/api/users",
+            json={"email": "new.spec@birge.demo", "full_name": "Dup", "role": "specialist", "password": "a-long-password-1"},
+        ).status_code
+        == 409
+    )
+    assert (
+        admin.post(
+            "/api/users", json={"email": "weak@birge.demo", "full_name": "Weak", "role": "parent", "password": "short"}
+        ).status_code
+        == 422
+    )
     c = make_client()
-    assert c.post("/api/auth/login", json={"email": "new.spec@birge.demo",
-                                           "password": "a-long-password-1"}).status_code == 200
+    assert c.post("/api/auth/login", json={"email": "new.spec@birge.demo", "password": "a-long-password-1"}).status_code == 200
     users = admin.get("/api/users").json()
     assert all("password" not in u for u in users)
     assert not any(u["email"].endswith("@other.demo") for u in users)
@@ -101,8 +114,7 @@ def test_parent_cannot_see_other_families(parent1, cases):
     assert [c["case_code"] for c in mine] == ["BRG-0001"]
     for code in ("BRG-0002", "BRG-0003", "BRG-0005", "BRG-9001"):
         cid = cases[code]
-        for path in (f"/api/children/{cid}", f"/api/children/{cid}/progress",
-                     f"/api/children/{cid}/consents"):
+        for path in (f"/api/children/{cid}", f"/api/children/{cid}/progress", f"/api/children/{cid}/consents"):
             assert parent1.get(path).status_code == 404, (code, path)
         assert parent1.get("/api/plans", params={"child_id": cid}).json() == []
         assert parent1.get("/api/activities", params={"child_id": cid}).json() == []

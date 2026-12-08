@@ -59,10 +59,12 @@ cd frontend; npm test ; npm run typecheck ; npm run lint ; npm run build
 ```
 
 ## Documentation
-[Product specification](docs/PRODUCT_SPECIFICATION.md) · [Architecture](docs/ARCHITECTURE.md) ·
+[Product specification](docs/PRODUCT_SPECIFICATION.md) · [Technical architecture](docs/TECHNICAL_ARCHITECTURE.md) ·
 [Database schema](docs/DATABASE_SCHEMA.md) · [API](docs/API_DOCUMENTATION.md) ·
 [Security & privacy](docs/SECURITY_AND_PRIVACY.md) · [Demo guide](docs/DEMO_GUIDE.md) ·
-[Validation hypotheses](docs/VALIDATION_HYPOTHESES.md) · [Development status](docs/DEVELOPMENT_STATUS.md)
+[Product overview](docs/PRODUCT_OVERVIEW.md) · [5-minute demo script](docs/DEMO_SCRIPT.md) ·
+[Known limitations](docs/KNOWN_LIMITATIONS.md) · [Validation hypotheses](docs/VALIDATION_HYPOTHESES.md) ·
+[Development status](docs/DEVELOPMENT_STATUS.md) · [Mission 02 audit](docs/AUDIT_MISSION_02.md)
 
 ## Not production-ready
 This is a hackathon MVP. It has not had an independent security review or legal review, and no claim of

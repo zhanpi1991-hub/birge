@@ -5,10 +5,10 @@ Last verified: 2026-12-09 (Asia/Almaty), Python 3.15.2, Node 26.13, Next.js 16.5
 ## Verification results
 | Check | Result |
 |---|---|
-| Backend tests (`pytest`) | 37 passed |
-| Backend lint (`ruff check app tests`) | clean |
+| Backend tests (`pytest`) | 64 passed |
+| Backend lint/format (`ruff check`, `ruff format --check`) | clean |
 | Migrations (`alembic upgrade head` on empty DB, `alembic check`) | succeed, no drift; also asserted by a test |
-| Frontend tests (`vitest`) | 21 passed |
+| Frontend tests (`vitest`) | 26 passed |
 | Frontend type check (`tsc --noEmit`) | clean |
 | Frontend lint (`eslint src`) | clean |
 | Production build (`next build`) | succeeds |

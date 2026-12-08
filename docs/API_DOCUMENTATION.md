@@ -1,9 +1,9 @@
 # API documentation
 
-Interactive OpenAPI docs are served by the running backend at `http://localhost:8000/api/docs`.
+Interactive OpenAPI docs are served by the running backend at `http://localhost:8000/api/docs` (disabled when `BIRGE_ENVIRONMENT=production`). State-changing requests that carry an `Origin` header outside `BIRGE_CORS_ORIGINS` get 403.
 All endpoints are under `/api`. Authentication: httpOnly cookie `birge_session` set by login (a `Authorization: Bearer <token>` header is also accepted).
 Errors: `{"detail": "..."}`; validation errors: `{"detail": "Validation failed", "errors": [{"field", "message"}]}`.
-Status codes: 401 unauthenticated, 403 role not allowed / consent gate, 404 not found **or not accessible**, 409 business-rule conflict, 422 validation.
+Status codes: 429 too many failed sign-ins (`Retry-After`), 401 unauthenticated, 403 role not allowed / consent gate, 404 not found **or not accessible**, 409 business-rule conflict, 422 validation.
 
 | Method & path | Roles | Description |
 |---|---|---|

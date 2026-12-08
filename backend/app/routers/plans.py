@@ -46,8 +46,9 @@ def _case_specialists(db: Session, child_id: int, ids: list[int]) -> list[User]:
     if not ids:
         return []
     users = db.scalars(
-        select(User).join(CaseAssignment, CaseAssignment.specialist_id == User.id).where(
-            CaseAssignment.child_id == child_id, CaseAssignment.is_active.is_(True), User.id.in_(ids))
+        select(User)
+        .join(CaseAssignment, CaseAssignment.specialist_id == User.id)
+        .where(CaseAssignment.child_id == child_id, CaseAssignment.is_active.is_(True), User.id.in_(ids))
     ).all()
     if len(users) != len(ids):
         raise HTTPException(status_code=422, detail="Plan specialists must be assigned to this case")
@@ -65,22 +66,34 @@ def _set_plan_specialists(db: Session, plan: SupportPlan, users: list[User]):
 
 
 def _ensure_single_active(db: Session, plan: SupportPlan):
-    other = db.scalar(select(SupportPlan.id).where(
-        SupportPlan.child_id == plan.child_id, SupportPlan.status == "active", SupportPlan.id != plan.id))
+    other = db.scalar(
+        select(SupportPlan.id).where(
+            SupportPlan.child_id == plan.child_id, SupportPlan.status == "active", SupportPlan.id != plan.id
+        )
+    )
     if other:
         raise HTTPException(status_code=409, detail="This case already has an active support plan")
 
 
 def _reload(db: Session, plan_id: int) -> SupportPlan:
-    return db.scalars(select(SupportPlan).where(SupportPlan.id == plan_id).options(
-        *_PLAN_LOAD, selectinload(SupportPlan.activities))).one()
+    return db.scalars(
+        select(SupportPlan).where(SupportPlan.id == plan_id).options(*_PLAN_LOAD, selectinload(SupportPlan.activities))
+    ).one()
 
 
 @router.get("/plans", response_model=list[PlanOut])
-def list_plans(child_id: int | None = None, status: PlanStatus | None = None,
-               p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    stmt = select(SupportPlan).where(SupportPlan.child_id.in_(accessible_child_ids(db, p))).options(
-        *_PLAN_LOAD, selectinload(SupportPlan.activities)).order_by(SupportPlan.id.desc())
+def list_plans(
+    child_id: int | None = None,
+    status: PlanStatus | None = None,
+    p: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(SupportPlan)
+        .where(SupportPlan.child_id.in_(accessible_child_ids(db, p)))
+        .options(*_PLAN_LOAD, selectinload(SupportPlan.activities))
+        .order_by(SupportPlan.id.desc())
+    )
     if child_id:
         stmt = stmt.where(SupportPlan.child_id == child_id)
     if status:
@@ -91,20 +104,33 @@ def list_plans(child_id: int | None = None, status: PlanStatus | None = None,
 
 
 @router.post("/children/{child_id}/plans", response_model=PlanOut, status_code=201)
-def create_plan(child_id: int, data: PlanCreate, p: Principal = Depends(get_principal),
-                db: Session = Depends(get_db)):
+def create_plan(child_id: int, data: PlanCreate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     child = child_for_clinical_write(db, p, child_id)
     specialists = _case_specialists(db, child.id, data.specialist_ids or [p.id])
-    plan = SupportPlan(organization_id=p.org_id, child_id=child.id, title=data.title,
-                       description=data.description, review_date=data.review_date,
-                       status=data.status, created_by_id=p.id)
+    plan = SupportPlan(
+        organization_id=p.org_id,
+        child_id=child.id,
+        title=data.title,
+        description=data.description,
+        review_date=data.review_date,
+        status=data.status,
+        created_by_id=p.id,
+    )
     db.add(plan)
     db.flush()
     if data.status == "active":
         _ensure_single_active(db, plan)
     _set_plan_specialists(db, plan, specialists)
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="plan.create", entity_type="plan",
-                 entity_id=plan.id, child_id=child.id, detail={"status": plan.status})
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="plan.create",
+        entity_type="plan",
+        entity_id=plan.id,
+        child_id=child.id,
+        detail={"status": plan.status},
+    )
     db.commit()
     return plan_out(_reload(db, plan.id), p)
 
@@ -116,8 +142,7 @@ def get_plan(plan_id: int, p: Principal = Depends(get_principal), db: Session = 
 
 
 @router.patch("/plans/{plan_id}", response_model=PlanOut)
-def update_plan(plan_id: int, data: PlanUpdate, p: Principal = Depends(get_principal),
-                db: Session = Depends(get_db)):
+def update_plan(plan_id: int, data: PlanUpdate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     plan = plan_for(db, p, plan_id)
     child_for_clinical_write(db, p, plan.child_id)
     fields = data.model_dump(exclude_unset=True)
@@ -132,10 +157,18 @@ def update_plan(plan_id: int, data: PlanUpdate, p: Principal = Depends(get_princ
     if spec_ids is not None:
         _set_plan_specialists(db, plan, _case_specialists(db, plan.child_id, spec_ids))
     action = "plan.status_change" if plan.status != old_status else "plan.update"
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action=action, entity_type="plan",
-                 entity_id=plan.id, child_id=plan.child_id,
-                 detail={"from": old_status, "to": plan.status} if action == "plan.status_change"
-                 else {"fields": sorted(data.model_dump(exclude_unset=True))})
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action=action,
+        entity_type="plan",
+        entity_id=plan.id,
+        child_id=plan.child_id,
+        detail={"from": old_status, "to": plan.status}
+        if action == "plan.status_change"
+        else {"fields": sorted(data.model_dump(exclude_unset=True))},
+    )
     db.commit()
     return plan_out(_reload(db, plan.id), p)
 
@@ -152,15 +185,15 @@ def _goal_for(db: Session, p: Principal, goal_id: int) -> Goal:
 
 
 @router.post("/plans/{plan_id}/goals", response_model=GoalOut, status_code=201)
-def create_goal(plan_id: int, data: GoalCreate, p: Principal = Depends(get_principal),
-                db: Session = Depends(get_db)):
+def create_goal(plan_id: int, data: GoalCreate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     plan = plan_for(db, p, plan_id)
     child_for_clinical_write(db, p, plan.child_id)
     g = Goal(plan_id=plan.id, **data.model_dump())
     db.add(g)
     db.flush()
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="goal.create", entity_type="goal",
-                 entity_id=g.id, child_id=plan.child_id)
+    audit.record(
+        db, org_id=p.org_id, actor_id=p.id, action="goal.create", entity_type="goal", entity_id=g.id, child_id=plan.child_id
+    )
     db.commit()
     return goal_out(g)
 
@@ -171,8 +204,7 @@ def get_goal(goal_id: int, p: Principal = Depends(get_principal), db: Session = 
 
 
 @router.patch("/goals/{goal_id}", response_model=GoalOut)
-def update_goal(goal_id: int, data: GoalUpdate, p: Principal = Depends(get_principal),
-                db: Session = Depends(get_db)):
+def update_goal(goal_id: int, data: GoalUpdate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     g = _goal_for(db, p, goal_id)
     child_for_clinical_write(db, p, g.plan.child_id)
     fields = data.model_dump(exclude_unset=True)
@@ -180,15 +212,22 @@ def update_goal(goal_id: int, data: GoalUpdate, p: Principal = Depends(get_princ
         if k in ("title", "approved_for_parent") and v is None:
             continue
         setattr(g, k, v)
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="goal.update", entity_type="goal",
-                 entity_id=g.id, child_id=g.plan.child_id, detail={"fields": sorted(fields)})
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="goal.update",
+        entity_type="goal",
+        entity_id=g.id,
+        child_id=g.plan.child_id,
+        detail={"fields": sorted(fields)},
+    )
     db.commit()
     return goal_out(g)
 
 
 @router.post("/goals/{goal_id}/milestones", response_model=GoalOut, status_code=201)
-def document_milestone(goal_id: int, data: MilestoneIn, p: Principal = Depends(get_principal),
-                       db: Session = Depends(get_db)):
+def document_milestone(goal_id: int, data: MilestoneIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """The only way a goal's status changes: a specialist documents it explicitly."""
     g = _goal_for(db, p, goal_id)
     child_for_clinical_write(db, p, g.plan.child_id)
@@ -197,8 +236,16 @@ def document_milestone(goal_id: int, data: MilestoneIn, p: Principal = Depends(g
     g.status = data.status
     if data.next_review_date is not None:
         g.review_date = data.next_review_date
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="goal.milestone", entity_type="goal",
-                 entity_id=g.id, child_id=g.plan.child_id, detail={"from": old, "to": data.status})
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="goal.milestone",
+        entity_type="goal",
+        entity_id=g.id,
+        child_id=g.plan.child_id,
+        detail={"from": old, "to": data.status},
+    )
     db.commit()
     db.refresh(g)
     return goal_out(g)

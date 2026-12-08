@@ -44,3 +44,21 @@ Validation errors return field paths and messages without echoing submitted valu
 - SQLite fallback because neither PostgreSQL nor Docker was available; models use portable types (`JSON`, `Date`, `CHECK`), Alembic uses batch mode.
 - scrypt (stdlib) instead of bcrypt/argon2 to avoid native dependencies on a bleeding-edge Python; parameters N=2^14, r=8, p=1.
 - Session in an httpOnly `SameSite=Lax` cookie rather than localStorage tokens, to keep tokens away from page scripts.
+
+## Request lifecycle and authorization (as audited in Mission 02)
+1. Browser → Next.js (`/api/*` rewrite) → FastAPI. Middleware refuses state-changing requests whose `Origin` header is not an allowed origin (`BIRGE_CORS_ORIGINS`) and adds `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cache-Control: no-store` to every API response.
+2. `get_principal` reads the cookie (or bearer token), verifies signature/expiry and a **session-version claim** bound to the password hash (a password change invalidates earlier sessions), loads the user and the active membership from the database. Role and organization are never taken from the client.
+3. `require_roles(...)` gates endpoints by role (denials are audited as `access.denied`).
+4. `child_for` / `plan_for` gate case-scoped data: wrong organization, unassigned specialist and unrelated parent all return 404; a parent additionally needs the **latest** `parent_portal_access` consent record to be `granted`.
+5. `child_for_clinical_write` gates writes: assigned specialist only, case not closed, latest `data_processing` consent `granted`.
+6. List endpoints use `accessible_child_ids`, the same rule expressed as a SQL subquery, so lists and detail endpoints cannot disagree.
+7. Serializers shape output by role (parents: approved goals only, no observations, only themselves).
+
+## Progress calculation (`backend/app/progress.py`)
+Pure, deterministic functions over database rows. "Today" and week boundaries use the Asia/Almaty calendar (UTC+5), and completion timestamps are converted to that calendar before bucketing. See PRODUCT_SPECIFICATION.md for rules. Dashboard figures are computed over **active plans** in scope; case progress and reports cover all non-archived plans of the case (reports and the case Progress tab use the same function and always agree; this is asserted by tests).
+
+## Data protection boundaries
+- Stored: pseudonymous case code/display name, age range, goals, activities, free-text observations and feedback, consent records, audit events.
+- Not stored by design: diagnoses, national IDs, addresses, medical records. Free-text fields can still contain whatever staff type; organization policy and training are required.
+- Audit details contain identifiers and field names only, never free text or secrets.
+- Everything runs in one process with one database; no third-party services receive data.

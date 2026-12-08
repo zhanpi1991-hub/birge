@@ -1,5 +1,10 @@
 const TZ = "Asia/Almaty";
 
+/** Today's calendar date (YYYY-MM-DD) in Kazakhstan, matching the backend's definition of "today". */
+export function todayAlmaty(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+}
+
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   // Date-only strings are calendar dates; avoid timezone shifts.

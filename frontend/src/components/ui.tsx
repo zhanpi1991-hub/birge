@@ -396,13 +396,31 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div role="tablist" aria-label="Case sections" className="no-print mb-5 flex gap-1 overflow-x-auto border-b border-line">
+    <div
+      role="tablist"
+      aria-label="Case sections"
+      className="no-print mb-5 flex gap-1 overflow-x-auto border-b border-line"
+      onKeyDown={(e) => {
+        const i = tabs.findIndex((t) => t.id === active);
+        let n = -1;
+        if (e.key === "ArrowRight") n = (i + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") n = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") n = 0;
+        else if (e.key === "End") n = tabs.length - 1;
+        if (n >= 0) {
+          e.preventDefault();
+          onChange(tabs[n].id);
+          document.getElementById(`tab-${tabs[n].id}`)?.focus();
+        }
+      }}
+    >
       {tabs.map((t) => (
         <button
           key={t.id}
           role="tab"
           id={`tab-${t.id}`}
           aria-selected={active === t.id}
+          tabIndex={active === t.id ? 0 : -1}
           aria-controls={`panel-${t.id}`}
           type="button"
           onClick={() => onChange(t.id)}

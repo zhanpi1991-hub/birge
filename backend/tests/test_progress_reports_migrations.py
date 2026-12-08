@@ -18,8 +18,13 @@ def _act(status, due=None):
 
 def test_task_stats_rules():
     t = date(2026, 12, 9)
-    acts = [_act("completed"), _act("pending", t - timedelta(days=1)), _act("in_progress", t),
-            _act("pending"), _act("cancelled", t - timedelta(days=9))]
+    acts = [
+        _act("completed"),
+        _act("pending", t - timedelta(days=1)),
+        _act("in_progress", t),
+        _act("pending"),
+        _act("cancelled", t - timedelta(days=9)),
+    ]
     s = task_stats(acts, t)
     assert s == {"total": 4, "completed": 1, "pending": 3, "overdue": 1, "completion_rate": 0.25}
     assert task_stats([], t)["completion_rate"] is None  # no fabricated 0% or 100%
@@ -31,8 +36,7 @@ def test_task_stats_rules():
 def test_child_progress_reflects_database_and_updates(spec1, parent1, cases):
     cid = cases["BRG-0001"]
     p = spec1.get(f"/api/children/{cid}/progress").json()
-    assert p["tasks"] == {"total": 7, "completed": 4, "pending": 3, "overdue": 1,
-                          "completion_rate": round(4 / 7, 4)}
+    assert p["tasks"] == {"total": 7, "completed": 4, "pending": 3, "overdue": 1, "completion_rate": round(4 / 7, 4)}
     assert p["goals"]["total"] == 4
     assert p["goals"]["milestones_reached"] == 1
     assert [g["title"] for g in p["goals"]["needs_review"]] == ["Uses a visual schedule to move between activities"]
@@ -106,8 +110,22 @@ def test_alembic_migrations_build_the_full_schema(tmp_path):
     cfg.set_main_option("sqlalchemy.url", url)
     command.upgrade(cfg, "head")
     tables = set(inspect(create_engine(url)).get_table_names())
-    expected = {"organizations", "users", "memberships", "child_profiles", "case_assignments",
-                "parent_children", "consent_records", "support_plans", "plan_specialists", "goals",
-                "goal_milestones", "activities", "activity_feedback", "session_observations", "audit_events"}
+    expected = {
+        "organizations",
+        "users",
+        "memberships",
+        "child_profiles",
+        "case_assignments",
+        "parent_children",
+        "consent_records",
+        "support_plans",
+        "plan_specialists",
+        "goals",
+        "goal_milestones",
+        "activities",
+        "activity_feedback",
+        "session_observations",
+        "audit_events",
+    }
     assert expected <= tables
     command.check(cfg)  # models and migrations are in sync

@@ -86,3 +86,12 @@ def cases(db):
 def plan_of(client, child_id, status="active"):
     plans = client.get("/api/plans", params={"child_id": child_id, "status": status}).json()
     return plans[0] if plans else None
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_limiter():
+    from app import ratelimit
+
+    ratelimit.clear_all()
+    yield
+    ratelimit.clear_all()

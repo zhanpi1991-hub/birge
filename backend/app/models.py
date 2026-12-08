@@ -31,9 +31,7 @@ def _in(col: str, values: tuple[str, ...]) -> str:
 
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        UTCDateTime, default=utcnow, onupdate=utcnow, nullable=False
-    )
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow, nullable=False)
 
 
 class Organization(TimestampMixin, Base):
@@ -139,12 +137,8 @@ class SupportPlan(TimestampMixin, Base):
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     child: Mapped[ChildProfile] = relationship()
     created_by: Mapped[User] = relationship()
-    specialist_links: Mapped[list["PlanSpecialist"]] = relationship(
-        back_populates="plan", cascade="all, delete-orphan"
-    )
-    goals: Mapped[list["Goal"]] = relationship(
-        back_populates="plan", cascade="all, delete-orphan", order_by="Goal.id"
-    )
+    specialist_links: Mapped[list["PlanSpecialist"]] = relationship(back_populates="plan", cascade="all, delete-orphan")
+    goals: Mapped[list["Goal"]] = relationship(back_populates="plan", cascade="all, delete-orphan", order_by="Goal.id")
     activities: Mapped[list["Activity"]] = relationship(
         back_populates="plan", cascade="all, delete-orphan", order_by="Activity.id"
     )

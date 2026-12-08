@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -56,11 +55,16 @@ def _validate_assignee_goal(db: Session, plan: SupportPlan, assignee_id: int | N
         if g is None or g.plan_id != plan.id:
             raise HTTPException(status_code=422, detail="Goal does not belong to this plan")
     if assignee_id is not None:
-        is_spec = db.scalar(select(CaseAssignment.id).where(
-            CaseAssignment.child_id == plan.child_id, CaseAssignment.specialist_id == assignee_id,
-            CaseAssignment.is_active.is_(True)))
-        is_parent = db.scalar(select(ParentChild.id).where(
-            ParentChild.child_id == plan.child_id, ParentChild.parent_id == assignee_id))
+        is_spec = db.scalar(
+            select(CaseAssignment.id).where(
+                CaseAssignment.child_id == plan.child_id,
+                CaseAssignment.specialist_id == assignee_id,
+                CaseAssignment.is_active.is_(True),
+            )
+        )
+        is_parent = db.scalar(
+            select(ParentChild.id).where(ParentChild.child_id == plan.child_id, ParentChild.parent_id == assignee_id)
+        )
         if not (is_spec or is_parent):
             raise HTTPException(status_code=422, detail="Assignee must be a specialist or parent on this case")
 
@@ -76,10 +80,15 @@ def list_activities(
     db: Session = Depends(get_db),
 ):
     stmt = (
-        select(Activity).join(SupportPlan, SupportPlan.id == Activity.plan_id)
+        select(Activity)
+        .join(SupportPlan, SupportPlan.id == Activity.plan_id)
         .where(SupportPlan.child_id.in_(accessible_child_ids(db, p)))
-        .options(selectinload(Activity.plan).selectinload(SupportPlan.child), selectinload(Activity.assignee),
-                 selectinload(Activity.goal), selectinload(Activity.feedback).selectinload(ActivityFeedback.author))
+        .options(
+            selectinload(Activity.plan).selectinload(SupportPlan.child),
+            selectinload(Activity.assignee),
+            selectinload(Activity.goal),
+            selectinload(Activity.feedback).selectinload(ActivityFeedback.author),
+        )
         .order_by(Activity.due_date.is_(None), Activity.due_date, Activity.id)
     )
     if p.role == "parent":
@@ -103,16 +112,23 @@ def list_activities(
 
 
 @router.post("/plans/{plan_id}/activities", response_model=ActivityOut, status_code=201)
-def create_activity(plan_id: int, data: ActivityCreate, p: Principal = Depends(get_principal),
-                    db: Session = Depends(get_db)):
+def create_activity(plan_id: int, data: ActivityCreate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     plan = plan_for(db, p, plan_id)
     child_for_clinical_write(db, p, plan.child_id)
     _validate_assignee_goal(db, plan, data.assignee_id, data.goal_id)
     a = Activity(plan_id=plan.id, created_by_id=p.id, **data.model_dump())
     db.add(a)
     db.flush()
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="activity.create", entity_type="activity",
-                 entity_id=a.id, child_id=plan.child_id, detail={"assignee_id": a.assignee_id})
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="activity.create",
+        entity_type="activity",
+        entity_id=a.id,
+        child_id=plan.child_id,
+        detail={"assignee_id": a.assignee_id},
+    )
     db.commit()
     db.refresh(a)
     return _out(a, p)
@@ -124,8 +140,7 @@ def get_activity(activity_id: int, p: Principal = Depends(get_principal), db: Se
 
 
 @router.patch("/activities/{activity_id}", response_model=ActivityOut)
-def update_activity(activity_id: int, data: ActivityUpdate, p: Principal = Depends(get_principal),
-                    db: Session = Depends(get_db)):
+def update_activity(activity_id: int, data: ActivityUpdate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     a = _activity_for(db, p, activity_id)
     child_for_clinical_write(db, p, a.plan.child_id)
     fields = data.model_dump(exclude_unset=True)
@@ -139,8 +154,16 @@ def update_activity(activity_id: int, data: ActivityUpdate, p: Principal = Depen
     if a.status != "completed":
         a.completed_at = None
         a.completed_by_id = None
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="activity.update", entity_type="activity",
-                 entity_id=a.id, child_id=a.plan.child_id, detail={"fields": sorted(fields)})
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="activity.update",
+        entity_type="activity",
+        entity_id=a.id,
+        child_id=a.plan.child_id,
+        detail={"fields": sorted(fields)},
+    )
     db.commit()
     db.refresh(a)
     return _out(a, p)
@@ -172,8 +195,15 @@ def complete_activity(activity_id: int, p: Principal = Depends(get_principal), d
         a.status = "completed"
         a.completed_at = utcnow()
         a.completed_by_id = p.id
-        audit.record(db, org_id=p.org_id, actor_id=p.id, action="activity.complete", entity_type="activity",
-                     entity_id=a.id, child_id=a.plan.child_id)
+        audit.record(
+            db,
+            org_id=p.org_id,
+            actor_id=p.id,
+            action="activity.complete",
+            entity_type="activity",
+            entity_id=a.id,
+            child_id=a.plan.child_id,
+        )
         db.commit()
         db.refresh(a)
     return _out(a, p)
@@ -187,16 +217,22 @@ def reopen_activity(activity_id: int, p: Principal = Depends(get_principal), db:
         a.status = "pending"
         a.completed_at = None
         a.completed_by_id = None
-        audit.record(db, org_id=p.org_id, actor_id=p.id, action="activity.reopen", entity_type="activity",
-                     entity_id=a.id, child_id=a.plan.child_id)
+        audit.record(
+            db,
+            org_id=p.org_id,
+            actor_id=p.id,
+            action="activity.reopen",
+            entity_type="activity",
+            entity_id=a.id,
+            child_id=a.plan.child_id,
+        )
         db.commit()
         db.refresh(a)
     return _out(a, p)
 
 
 @router.post("/activities/{activity_id}/feedback", response_model=ActivityOut, status_code=201)
-def add_feedback(activity_id: int, data: FeedbackIn, p: Principal = Depends(get_principal),
-                 db: Session = Depends(get_db)):
+def add_feedback(activity_id: int, data: FeedbackIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     a = _activity_for(db, p, activity_id)
     if p.role == "admin":
         raise HTTPException(status_code=403, detail="Only parents and specialists can leave feedback")
@@ -207,8 +243,15 @@ def add_feedback(activity_id: int, data: FeedbackIn, p: Principal = Depends(get_
     fb = ActivityFeedback(activity_id=a.id, author_id=p.id, content=data.content)
     db.add(fb)
     db.flush()
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="feedback.create", entity_type="activity",
-                 entity_id=a.id, child_id=a.plan.child_id)
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="feedback.create",
+        entity_type="activity",
+        entity_id=a.id,
+        child_id=a.plan.child_id,
+    )
     db.commit()
     db.refresh(a)
     return _out(a, p)
@@ -226,16 +269,19 @@ def list_observations(child_id: int, p: Principal = Depends(get_principal), db: 
     if p.role == "parent":
         raise HTTPException(status_code=403, detail="Session observations are not shared with parents")
     from app.access import child_for
+
     child = child_for(db, p, child_id)
-    rows = db.scalars(select(SessionObservation).where(SessionObservation.child_id == child.id)
-                      .options(selectinload(SessionObservation.goal), selectinload(SessionObservation.specialist))
-                      .order_by(SessionObservation.session_date.desc(), SessionObservation.id.desc()))
+    rows = db.scalars(
+        select(SessionObservation)
+        .where(SessionObservation.child_id == child.id)
+        .options(selectinload(SessionObservation.goal), selectinload(SessionObservation.specialist))
+        .order_by(SessionObservation.session_date.desc(), SessionObservation.id.desc())
+    )
     return [_obs_out(o) for o in rows]
 
 
 @router.post("/plans/{plan_id}/observations", response_model=ObservationOut, status_code=201)
-def create_observation(plan_id: int, data: ObservationIn, p: Principal = Depends(get_principal),
-                       db: Session = Depends(get_db)):
+def create_observation(plan_id: int, data: ObservationIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     plan = plan_for(db, p, plan_id)
     child_for_clinical_write(db, p, plan.child_id)
     if data.session_date > today():
@@ -247,11 +293,15 @@ def create_observation(plan_id: int, data: ObservationIn, p: Principal = Depends
     o = SessionObservation(plan_id=plan.id, child_id=plan.child_id, specialist_id=p.id, **data.model_dump())
     db.add(o)
     db.flush()
-    audit.record(db, org_id=p.org_id, actor_id=p.id, action="observation.create", entity_type="observation",
-                 entity_id=o.id, child_id=plan.child_id)
+    audit.record(
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="observation.create",
+        entity_type="observation",
+        entity_id=o.id,
+        child_id=plan.child_id,
+    )
     db.commit()
     db.refresh(o)
     return _obs_out(o)
-
-
-

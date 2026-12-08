@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -18,7 +18,7 @@ from app.models import (
     SupportPlan,
     User,
 )
-from app.security import decode_token
+from app.security import decode_token, session_version
 
 
 @dataclass
@@ -40,18 +40,18 @@ def get_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
     unauth = HTTPException(status_code=401, detail="Not authenticated")
     if not token:
         raise unauth
-    user_id = decode_token(token)
-    if user_id is None:
+    decoded = decode_token(token)
+    if decoded is None:
         raise unauth
+    user_id, sv = decoded
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise unauth
+    # A password change/reset invalidates every session issued before it.
+    if sv != session_version(user.password_hash):
+        raise unauth
     # Role and organization always come from the database, never from the client/token.
-    m = db.scalar(
-        select(Membership)
-        .where(Membership.user_id == user.id, Membership.is_active.is_(True))
-        .order_by(Membership.id)
-    )
+    m = db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.is_active.is_(True)).order_by(Membership.id))
     if m is None:
         raise unauth
     return Principal(user=user, org_id=m.organization_id, role=m.role)
@@ -61,7 +61,10 @@ def require_roles(*roles: str):
     def dep(p: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> Principal:
         if p.role not in roles:
             audit.record(
-                db, org_id=p.org_id, actor_id=p.id, action="access.denied",
+                db,
+                org_id=p.org_id,
+                actor_id=p.id,
+                action="access.denied",
                 detail={"reason": "role", "required": list(roles)},
             )
             db.commit()
@@ -73,8 +76,13 @@ def require_roles(*roles: str):
 
 def _deny_child(db: Session, p: Principal, child_id: int, reason: str):
     audit.record(
-        db, org_id=p.org_id, actor_id=p.id, action="access.denied",
-        entity_type="child", entity_id=child_id, detail={"reason": reason},
+        db,
+        org_id=p.org_id,
+        actor_id=p.id,
+        action="access.denied",
+        entity_type="child",
+        entity_id=child_id,
+        detail={"reason": reason},
     )
     db.commit()
     # 404 (not 403) so that the existence of other cases is not disclosed.
@@ -89,18 +97,19 @@ def accessible_child_ids(db: Session, p: Principal):
     if p.role == "specialist":
         return base.where(
             ChildProfile.id.in_(
-                select(CaseAssignment.child_id).where(
-                    CaseAssignment.specialist_id == p.id, CaseAssignment.is_active.is_(True)
-                )
+                select(CaseAssignment.child_id).where(CaseAssignment.specialist_id == p.id, CaseAssignment.is_active.is_(True))
             )
         )
+    # Consent history is append-only: only the LATEST portal-consent record per child counts.
+    latest_portal = (
+        select(func.max(ConsentRecord.id))
+        .where(ConsentRecord.consent_type == "parent_portal_access")
+        .group_by(ConsentRecord.child_id)
+    )
     return base.where(
         ChildProfile.id.in_(select(ParentChild.child_id).where(ParentChild.parent_id == p.id)),
         ChildProfile.id.in_(
-            select(ConsentRecord.child_id).where(
-                ConsentRecord.consent_type == "parent_portal_access",
-                ConsentRecord.status == "granted",
-            )
+            select(ConsentRecord.child_id).where(ConsentRecord.id.in_(latest_portal), ConsentRecord.status == "granted")
         ),
     )
 
@@ -114,9 +123,7 @@ def consent_granted(db: Session, child_id: int, consent_type: str) -> bool:
     return latest is not None and latest.status == "granted"
 
 
-def child_for(
-    db: Session, p: Principal, child_id: int, *, portal_gate: bool = True
-) -> ChildProfile:
+def child_for(db: Session, p: Principal, child_id: int, *, portal_gate: bool = True) -> ChildProfile:
     """Return a child the principal may read, otherwise 404."""
     child = db.get(ChildProfile, child_id)
     if child is None or child.organization_id != p.org_id:
@@ -132,34 +139,33 @@ def child_for(
         if not ok:
             _deny_child(db, p, child_id, "not_assigned")
     elif p.role == "parent":
-        linked = db.scalar(
-            select(ParentChild.id).where(
-                ParentChild.child_id == child_id, ParentChild.parent_id == p.id
-            )
-        )
+        linked = db.scalar(select(ParentChild.id).where(ParentChild.child_id == child_id, ParentChild.parent_id == p.id))
         if not linked:
             _deny_child(db, p, child_id, "not_parent")
         if portal_gate and not consent_granted(db, child_id, "parent_portal_access"):
-            raise HTTPException(
-                status_code=403, detail="Portal access requires granted parent consent"
-            )
+            raise HTTPException(status_code=403, detail="Portal access requires granted parent consent")
     return child
 
 
 def child_for_clinical_write(db: Session, p: Principal, child_id: int) -> ChildProfile:
     """Assigned specialist only, and data-processing consent must be granted."""
     if p.role != "specialist":
-        audit.record(db, org_id=p.org_id, actor_id=p.id, action="access.denied",
-                     entity_type="child", entity_id=child_id, detail={"reason": "role"})
+        audit.record(
+            db,
+            org_id=p.org_id,
+            actor_id=p.id,
+            action="access.denied",
+            entity_type="child",
+            entity_id=child_id,
+            detail={"reason": "role"},
+        )
         db.commit()
         raise HTTPException(status_code=403, detail="Only assigned specialists can do this")
     child = child_for(db, p, child_id)
     if child.status == "closed":
         raise HTTPException(status_code=409, detail="This case is closed")
     if not consent_granted(db, child_id, "data_processing"):
-        raise HTTPException(
-            status_code=409, detail="Data-processing consent has not been granted for this case"
-        )
+        raise HTTPException(status_code=409, detail="Data-processing consent has not been granted for this case")
     return child
 
 

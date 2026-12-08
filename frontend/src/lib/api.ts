@@ -1,3 +1,5 @@
+export const SESSION_EXPIRED_EVENT = "birge:session-expired";
+
 export class ApiError extends Error {
   status: number;
   fieldErrors: { field: string; message: string }[];
@@ -36,6 +38,10 @@ export async function api<T>(
     data = await res.json();
   } catch {
     /* non-JSON body */
+  }
+  if (res.status === 401 && path !== "/auth/login" && path !== "/auth/me") {
+    // Session expired or revoked: let the auth provider send the user back to sign-in.
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   }
   if (!res.ok) {
     const d = data as { detail?: string; errors?: { field: string; message: string }[] } | null;

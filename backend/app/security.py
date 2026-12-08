@@ -24,9 +24,7 @@ def verify_password(password: str, stored: str) -> bool:
         if scheme != "scrypt":
             return False
         expected = base64.b64decode(dk)
-        actual = hashlib.scrypt(
-            password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p)
-        )
+        actual = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p))
         return hmac.compare_digest(actual, expected)
     except (ValueError, TypeError):
         return False
@@ -36,16 +34,26 @@ def verify_password(password: str, stored: str) -> bool:
 DUMMY_HASH = hash_password("birge-dummy-password")
 
 
-def create_token(user_id: int) -> str:
+def session_version(password_hash: str) -> str:
+    """Changes whenever the password changes; bound into the token so old sessions die."""
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+
+def create_token(user_id: int, password_hash: str) -> str:
     s = get_settings()
     now = datetime.now(UTC)
-    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(minutes=s.access_token_minutes)}
+    payload = {
+        "sub": str(user_id),
+        "sv": session_version(password_hash),
+        "iat": now,
+        "exp": now + timedelta(minutes=s.access_token_minutes),
+    }
     return jwt.encode(payload, s.secret_key, algorithm="HS256")
 
 
-def decode_token(token: str) -> int | None:
+def decode_token(token: str) -> tuple[int, str] | None:
     try:
-        data = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
-        return int(data["sub"])
+        data = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"], options={"require": ["exp", "sub", "sv"]})
+        return int(data["sub"]), str(data["sv"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None

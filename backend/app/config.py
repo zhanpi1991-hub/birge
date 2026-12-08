@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = 480
     cookie_secure: bool = False
     cookie_name: str = "birge_session"
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Optional fixed date (YYYY-MM-DD) used by the seed script for reproducible demos.
     seed_reference_date: str | None = None
 

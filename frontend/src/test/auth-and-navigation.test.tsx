@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppShell, RoleGate } from "@/components/AppShell";
 import { AuthProvider } from "@/lib/auth";
@@ -102,5 +103,35 @@ describe("navigation and role-specific interface", () => {
     render(<AuthProvider><RoleGate roles={["admin"]}><p>admin only</p></RoleGate></AuthProvider>);
     expect(await screen.findByRole("alert")).toHaveTextContent("do not have access");
     expect(screen.queryByText("admin only")).not.toBeInTheDocument();
+  });
+});
+
+describe("session expiry and keyboard access", () => {
+  it("an expired session mid-use sends the user back to sign-in", async () => {
+    mockApi({
+      ...authRoutes(meOf("admin")),
+      "GET /dashboard": fail(401, { detail: "Not authenticated" }),
+    });
+    const Dash = (await import("@/app/(app)/dashboard/page")).default;
+    render(<AuthProvider><AppShell><Dash /></AppShell></AuthProvider>);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+  });
+
+  it("case tabs follow the ARIA tabs keyboard pattern", async () => {
+    const { Tabs } = await import("@/components/ui");
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const Harness = () => {
+      const [a, setA] = useState("one");
+      return <Tabs tabs={[{ id: "one", label: "One" }, { id: "two", label: "Two" }, { id: "three", label: "Three" }]} active={a} onChange={(id) => { seen.push(id); setA(id); }} />;
+    };
+    render(<Harness />);
+    screen.getByRole("tab", { name: "One" }).focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(seen).toEqual(["two", "three", "one"]); // wraps around
+    expect(screen.getByRole("tab", { name: "One" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tab", { name: "Two" })).toHaveAttribute("tabindex", "-1");
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Three" })).toHaveFocus();
   });
 });

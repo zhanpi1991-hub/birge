@@ -341,9 +341,10 @@ def test_raw_messages_and_replies_are_not_stored_or_logged(v2, login, provider, 
     assert "zebra" not in dump and "pelican" not in dump
     assert "zebra" not in caplog.text and "pelican" not in caplog.text
     # no table holds the text either
+    from sqlalchemy import inspect
     from sqlalchemy import text as sql
 
-    for (table,) in db.execute(sql("select name from sqlite_master where type='table'")).all():
+    for table in inspect(db.get_bind()).get_table_names():  # database-portable (SQLite and PostgreSQL)
         rows = db.execute(sql(f'select * from "{table}"')).all()
         assert "zebra-quokka" not in str(rows) and "pelican-marmot" not in str(rows), table
 

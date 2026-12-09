@@ -9,4 +9,4 @@ email-validator>=2.1
 httpx>=0.27
 pytest>=8
 ruff>=0.5
-# For PostgreSQL: pip install "psycopg[binary]"
+psycopg[binary]>=3.3.10  # PostgreSQL driver (tested with 3.3.10 against PostgreSQL 16.16); SQLite needs nothing extra

@@ -1,7 +1,7 @@
 """Milestone 1 verification gate: child authorization matrix and Milo persistence."""
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import inspect, select, text
 
 from app.models import Activity, ChildAccount, ChildProfile
 
@@ -77,7 +77,7 @@ def test_child_messages_are_in_no_table_and_never_echoed(v2, login, db):
         bodies.append(r.text)
     assert not any(marker in b for b in bodies)
     db.expire_all()
-    tables = [r[0] for r in db.execute(text("select name from sqlite_master where type='table'"))]
+    tables = inspect(db.get_bind()).get_table_names()  # database-portable (SQLite and PostgreSQL)
     for t in tables:
         dump = str(db.execute(text(f"select * from {t}")).fetchall())
         assert marker not in dump, t

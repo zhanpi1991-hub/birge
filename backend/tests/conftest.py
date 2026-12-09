@@ -1,6 +1,10 @@
+import itertools
+import os
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from app.db import Base, get_db, make_engine
@@ -8,10 +12,42 @@ from app.main import app
 from app.models import ChildProfile
 from app.seed import ACCOUNTS, DEMO_PASSWORD, seed
 
+_schema_ids = itertools.count(1)
+
+
+def _test_engine():
+    """In-memory SQLite by default. With BIRGE_TEST_DATABASE_URL set, the same tests run on PostgreSQL instead.
+
+    Every test gets its own schema (dropped afterwards), so tests stay as isolated as a fresh in-memory SQLite. This only
+    selects the database; it changes no application behaviour and skips nothing. As a safety rule it refuses any
+    database whose name does not end in `_scratch` or `_test`.
+    """
+    url = os.environ.get("BIRGE_TEST_DATABASE_URL")
+    if not url:
+        return make_engine("sqlite://")
+    parsed = make_url(url)
+    assert parsed.get_backend_name() == "postgresql", "BIRGE_TEST_DATABASE_URL must be a PostgreSQL URL"
+    assert (parsed.database or "").endswith(("_scratch", "_test")), "refusing a database not named *_scratch or *_test"
+    schema = f"t_{os.getpid()}_{next(_schema_ids)}"
+    admin = create_engine(parsed, isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'CREATE SCHEMA "{schema}"'))
+    engine = create_engine(parsed, connect_args={"options": f"-csearch_path={schema}"})
+    dispose = engine.dispose
+
+    def dispose_and_drop(*a, **k):
+        dispose(*a, **k)
+        with admin.connect() as c:
+            c.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        admin.dispose()
+
+    engine.dispose = dispose_and_drop
+    return engine
+
 
 @pytest.fixture()
 def db_factory():
-    engine = make_engine("sqlite://")
+    engine = _test_engine()
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with factory() as s:

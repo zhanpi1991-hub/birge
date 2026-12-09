@@ -30,7 +30,7 @@ def home(ctx: ChildContext = Depends(get_child_context), db: Session = Depends(g
     shown, later = childspace.todays_schedule(acts, t)
     open_help = db.scalars(
         select(HelpRequest)
-        .where(HelpRequest.child_id == ctx.child.id, HelpRequest.status == "open")
+        .where(HelpRequest.child_id == ctx.child.id, HelpRequest.status.in_(("open", "acknowledged")))
         .order_by(HelpRequest.id.desc())
     ).all()
     return ChildHome(
@@ -108,7 +108,9 @@ def ask_for_help(data: HelpIn, ctx: ChildContext = Depends(get_child_context), d
         raise HTTPException(status_code=409, detail="No trusted adult is set up for this choice")
     existing = db.scalar(
         select(HelpRequest).where(
-            HelpRequest.child_id == ctx.child.id, HelpRequest.target == data.target, HelpRequest.status == "open"
+            HelpRequest.child_id == ctx.child.id,
+            HelpRequest.target == data.target,
+            HelpRequest.status.in_(("open", "acknowledged")),
         )
     )
     if existing:  # asking twice must not flood the adults; the first request is still open

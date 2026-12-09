@@ -257,7 +257,7 @@ export interface ChildAchievements {
 export interface ChildHelp {
   id: number;
   target: "parent" | "specialist";
-  status: "open" | "resolved";
+  status: "open" | "acknowledged" | "resolved";
   created_at: string;
 }
 export interface ChildHome {
@@ -279,4 +279,18 @@ export interface MiloReply {
   task_id: number | null;
   safety: boolean;
   disclosure: string;
+}
+
+// ---- Help-request inbox (adults)
+export interface HelpRequestItem {
+  id: number;
+  child_id: number;
+  child_code: string;
+  child_name: string;
+  target: "parent" | "specialist";
+  status: "open" | "acknowledged" | "resolved";
+  activity_title: string | null;
+  created_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
 }

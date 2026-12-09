@@ -108,9 +108,12 @@ export default function ChildHomePage() {
       </section>
 
       {data.open_help.length > 0 && (
-        <p role="status" className="rounded-2xl bg-info-bg p-4 font-semibold text-info-fg">
-          🙋 {t("child.help.waiting", { who: data.open_help.map((h) => t(h.target === "parent" ? "child.help.parent" : "child.help.specialist")).join(", ") })}
-        </p>
+        <div role="status" className="space-y-1 rounded-2xl bg-info-bg p-4 font-semibold text-info-fg">
+          <p>
+            🙋 {t("child.help.waiting", { who: data.open_help.map((h) => t(h.target === "parent" ? "child.help.parent" : "child.help.specialist")).join(", ") })}
+          </p>
+          {data.open_help.some((h) => h.status === "acknowledged") && <p>👀 {t("child.help.seen")}</p>}
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,8 @@
 import { vi } from "vitest";
 import type { Me } from "@/lib/types";
 
-type Handler = (req: { body: unknown; url: URL }) => { status?: number; body?: unknown };
+type Result = { status?: number; body?: unknown };
+type Handler = (req: { body: unknown; url: URL }) => Result | Promise<Result>;
 export interface Call {
   method: string;
   path: string;
@@ -21,7 +22,7 @@ export function mockApi(routes: Record<string, Handler>) {
       calls.push({ method, path, body });
       const route = routes[`${method} ${path}`];
       if (route === undefined) return new Response(JSON.stringify({ detail: `No mock for ${method} ${path}` }), { status: 404 });
-      const out = (route as Handler)({ body, url });
+      const out = await (route as Handler)({ body, url });
       if (out.status === 204) return new Response(null, { status: 204 });
       return new Response(JSON.stringify(out.body ?? null), { status: out.status ?? 200, headers: { "Content-Type": "application/json" } });
     }),

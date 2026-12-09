@@ -25,13 +25,18 @@ class ChildAccountCreate(In):
 
 
 class HelpRequestOut(BaseModel):
+    """What an adult sees. The child chooses only a recipient (and optionally a task): there is no free text."""
+
     id: int
     child_id: int
     child_code: str
+    child_name: str
     target: str
     status: str
     activity_title: str | None
     created_at: datetime
+    acknowledged_at: datetime | None
+    resolved_at: datetime | None
 
 
 class CheckinOut(BaseModel):
@@ -80,62 +85,83 @@ def _help_scope(db: Session, p: Principal):
     return stmt
 
 
-def _help_out(h: HelpRequest, code: str) -> HelpRequestOut:
+def _help_out(h: HelpRequest, child: ChildProfile) -> HelpRequestOut:
     return HelpRequestOut(
         id=h.id,
         child_id=h.child_id,
-        child_code=code,
+        child_code=child.case_code,
+        child_name=child.display_name,
         target=h.target,
         status=h.status,
         activity_title=h.activity.title if h.activity else None,
         created_at=h.created_at,
+        acknowledged_at=h.acknowledged_at,
+        resolved_at=h.resolved_at,
     )
 
 
 @router.get("/help-requests", response_model=list[HelpRequestOut])
-def list_help_requests(status: str = "open", p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    if status not in ("open", "resolved"):
+def list_help_requests(status: str = "active", p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """status: active (open + acknowledged, default), open, acknowledged or resolved."""
+    wanted = {"active": ("open", "acknowledged"), "open": ("open",), "acknowledged": ("acknowledged",), "resolved": ("resolved",)}
+    if status not in wanted:
         raise HTTPException(status_code=422, detail="Unknown status")
     rows = db.scalars(
         _help_scope(db, p)
-        .where(HelpRequest.status == status)
+        .where(HelpRequest.status.in_(wanted[status]))
         .options(selectinload(HelpRequest.activity))
         .order_by(HelpRequest.id.desc())
         .limit(50)
     ).all()
-    codes = (
-        dict(
-            db.execute(
-                select(ChildProfile.id, ChildProfile.case_code).where(ChildProfile.id.in_({h.child_id for h in rows}))
-            ).all()
-        )
-        if rows
-        else {}
+    children = (
+        {c.id: c for c in db.scalars(select(ChildProfile).where(ChildProfile.id.in_({h.child_id for h in rows})))} if rows else {}
     )
-    return [_help_out(h, codes.get(h.child_id, "")) for h in rows]
-
-
-@router.post("/help-requests/{request_id}/resolve", response_model=HelpRequestOut)
-def resolve_help_request(request_id: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    h = db.scalar(_help_scope(db, p).where(HelpRequest.id == request_id).options(selectinload(HelpRequest.activity)))
-    if h is None:
-        raise HTTPException(status_code=404, detail="Request not found")
-    if h.status == "open":
-        h.status = "resolved"
-        h.resolved_at = utcnow()
-        h.resolved_by_id = p.id
+    if rows:  # reading a child's request is a sensitive read: record who looked, never what the child chose
         audit.record(
             db,
             org_id=p.org_id,
             actor_id=p.id,
-            action="help.resolve",
+            action="help.read",
+            entity_type="help_request",
+            detail={"count": len(rows), "status": status},
+        )
+        db.commit()
+    return [_help_out(h, children[h.child_id]) for h in rows]
+
+
+def _transition(db: Session, p: Principal, request_id: int, to: str) -> HelpRequestOut:
+    h = db.scalar(_help_scope(db, p).where(HelpRequest.id == request_id).options(selectinload(HelpRequest.activity)))
+    if h is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    order = {"open": 0, "acknowledged": 1, "resolved": 2}
+    if order[to] > order[h.status]:  # forward only; repeating a step changes nothing
+        h.status = to
+        now = utcnow()
+        if to == "acknowledged":
+            h.acknowledged_at, h.acknowledged_by_id = now, p.id
+        else:
+            h.resolved_at, h.resolved_by_id = now, p.id
+        audit.record(
+            db,
+            org_id=p.org_id,
+            actor_id=p.id,
+            action=f"help.{'acknowledge' if to == 'acknowledged' else 'resolve'}",
             entity_type="help_request",
             entity_id=h.id,
             child_id=h.child_id,
         )
         db.commit()
-    code = db.scalar(select(ChildProfile.case_code).where(ChildProfile.id == h.child_id))
-    return _help_out(h, code or "")
+    return _help_out(h, db.get(ChildProfile, h.child_id))
+
+
+@router.post("/help-requests/{request_id}/acknowledge", response_model=HelpRequestOut)
+def acknowledge_help_request(request_id: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    return _transition(db, p, request_id, "acknowledged")
+
+
+@router.post("/help-requests/{request_id}/resolve", response_model=HelpRequestOut)
+def resolve_help_request(request_id: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    return _transition(db, p, request_id, "resolved")
 
 
 @router.get("/children/{child_id}/checkins", response_model=list[CheckinOut])

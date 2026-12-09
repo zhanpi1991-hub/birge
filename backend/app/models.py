@@ -309,14 +309,16 @@ class HelpRequest(Base):
     __tablename__ = "help_requests"
     __table_args__ = (
         CheckConstraint(_in("target", HELP_TARGETS), name="ck_help_target"),
-        CheckConstraint(_in("status", ("open", "resolved")), name="ck_help_status"),
+        CheckConstraint(_in("status", ("open", "acknowledged", "resolved")), name="ck_help_status"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
     activity_id: Mapped[int | None] = mapped_column(ForeignKey("activities.id", ondelete="SET NULL"))
     target: Mapped[str] = mapped_column(String(12), nullable=False)
-    status: Mapped[str] = mapped_column(String(10), default="open", nullable=False)
+    status: Mapped[str] = mapped_column(String(14), default="open", nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    acknowledged_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     activity: Mapped[Activity | None] = relationship()

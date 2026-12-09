@@ -67,14 +67,14 @@ describe("navigation and role-specific interface", () => {
 
   it("administrator sees organization tools", async () => {
     expect(await links("admin")).toEqual([
-      ["Dashboard", "/dashboard"], ["Cases", "/cases"], ["Activities", "/activities"], ["People", "/people"], ["Audit log", "/audit"],
+      ["Dashboard", "/dashboard"], ["Cases", "/cases"], ["Activities", "/activities"], ["Help requests", "/help"], ["People", "/people"], ["Audit log", "/audit"],
     ]);
   });
   it("specialist sees only caseload tools", async () => {
-    expect(await links("specialist")).toEqual([["Dashboard", "/dashboard"], ["My cases", "/cases"], ["Activities", "/activities"]]);
+    expect(await links("specialist")).toEqual([["Dashboard", "/dashboard"], ["My cases", "/cases"], ["Activities", "/activities"], ["Help requests", "/help"]]);
   });
   it("parent sees only their child and activities", async () => {
-    expect(await links("parent")).toEqual([["My child", "/cases"], ["Activities", "/activities"]]);
+    expect(await links("parent")).toEqual([["My child", "/cases"], ["Activities", "/activities"], ["Help requests", "/help"]]);
   });
 
   it("marks the current page and redirects unauthenticated visitors to login", async () => {

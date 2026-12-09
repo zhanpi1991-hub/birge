@@ -44,7 +44,7 @@ class Reminder(BaseModel):
 class HelpOut(Out):
     id: int
     target: HelpTarget
-    status: Literal["open", "resolved"]
+    status: Literal["open", "acknowledged", "resolved"]
     created_at: datetime
 
 

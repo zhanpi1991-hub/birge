@@ -1,7 +1,8 @@
+import re
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 Role = Literal["admin", "specialist", "parent"]
 ChildStatus = Literal["active", "paused", "closed"]
@@ -12,8 +13,24 @@ ConsentType = Literal["data_processing", "parent_portal_access"]
 ConsentStatus = Literal["pending", "granted", "withdrawn"]
 
 
+# Identifiers submitted by clients: positive and within a 32-bit database integer, so an absurd value
+# is a clean 422 rather than a driver overflow. Id lists are capped to keep requests bounded.
+Id = Annotated[int, Field(ge=1, le=2_147_483_647)]
+IdArray = Annotated[list[Id], Field(max_length=100)]
+
+# NUL and other C0 control characters (tab, newline and carriage return stay allowed in free text).
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 class In(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _no_control_characters(cls, v):
+        if isinstance(v, str) and _CONTROL.search(v):
+            raise ValueError("Control characters are not allowed")
+        return v
 
 
 class Out(BaseModel):
@@ -67,8 +84,8 @@ class ChildCreate(In):
     display_name: str = Field(min_length=1, max_length=120)
     age_range: str | None = Field(default=None, max_length=20)
     admin_notes: str | None = Field(default=None, max_length=2000)
-    specialist_ids: list[int] = []
-    parent_ids: list[int] = []
+    specialist_ids: IdArray = []
+    parent_ids: IdArray = []
 
 
 class ChildUpdate(In):
@@ -79,7 +96,7 @@ class ChildUpdate(In):
 
 
 class IdList(In):
-    ids: list[int]
+    ids: IdArray
 
 
 class ConsentIn(In):
@@ -128,7 +145,7 @@ class PlanCreate(In):
     description: str | None = Field(default=None, max_length=4000)
     review_date: date | None = None
     status: Literal["draft", "active"] = "draft"
-    specialist_ids: list[int] = []
+    specialist_ids: IdArray = []
 
 
 class PlanUpdate(In):
@@ -136,7 +153,7 @@ class PlanUpdate(In):
     description: str | None = Field(default=None, max_length=4000)
     review_date: date | None = None
     status: PlanStatus | None = None
-    specialist_ids: list[int] | None = None
+    specialist_ids: IdArray | None = None
 
 
 class GoalCreate(In):
@@ -207,16 +224,16 @@ class FeedbackOut(Out):
 class ActivityCreate(In):
     title: str = Field(min_length=1, max_length=200)
     instructions: str | None = Field(default=None, max_length=4000)
-    goal_id: int | None = None
-    assignee_id: int | None = None
+    goal_id: Id | None = None
+    assignee_id: Id | None = None
     due_date: date | None = None
 
 
 class ActivityUpdate(In):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     instructions: str | None = Field(default=None, max_length=4000)
-    goal_id: int | None = None
-    assignee_id: int | None = None
+    goal_id: Id | None = None
+    assignee_id: Id | None = None
     due_date: date | None = None
     status: ActivityStatus | None = None
 
@@ -256,7 +273,7 @@ class PlanOut(BaseModel):
 
 class ObservationIn(In):
     session_date: date
-    goal_id: int | None = None
+    goal_id: Id | None = None
     activities_performed: str | None = Field(default=None, max_length=4000)
     observations: str = Field(min_length=1, max_length=6000)
     follow_up: str | None = Field(default=None, max_length=4000)

@@ -66,7 +66,8 @@ cd frontend; npm test ; npm run typecheck ; npm run lint ; npm run build
 [Security & privacy](docs/SECURITY_AND_PRIVACY.md) · [Demo guide](docs/DEMO_GUIDE.md) ·
 [Product overview](docs/PRODUCT_OVERVIEW.md) · [5-minute demo script](docs/DEMO_SCRIPT.md) ·
 [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Validation hypotheses](docs/VALIDATION_HYPOTHESES.md) ·
-[Development status](docs/DEVELOPMENT_STATUS.md) · [Mission 02 audit](docs/AUDIT_MISSION_02.md)
+[Development status](docs/DEVELOPMENT_STATUS.md) · [Mission 02 audit](docs/AUDIT_MISSION_02.md) ·
+[Engineering audit](docs/ENGINEERING_AUDIT.md) · [Sprint report](docs/ENGINEERING_SPRINT_REPORT.md) · [Deployment guide](docs/DEPLOYMENT.md)
 
 ## Not production-ready
 This is a hackathon MVP. It has not had an independent security review or legal review, and no claim of

@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -126,7 +127,17 @@ class ConsentRecord(TimestampMixin, Base):
 
 class SupportPlan(TimestampMixin, Base):
     __tablename__ = "support_plans"
-    __table_args__ = (CheckConstraint(_in("status", PLAN_STATUSES), name="ck_plan_status"),)
+    __table_args__ = (
+        CheckConstraint(_in("status", PLAN_STATUSES), name="ck_plan_status"),
+        # At most one active plan per case, enforced by the database (the API checks it first for a clear message).
+        Index(
+            "uq_one_active_plan_per_child",
+            "child_id",
+            unique=True,
+            sqlite_where=text("status = 'active'"),
+            postgresql_where=text("status = 'active'"),
+        ),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
     child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)

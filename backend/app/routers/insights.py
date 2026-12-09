@@ -103,7 +103,7 @@ def get_report(child_id: int, p: Principal = Depends(require_roles("admin", "spe
                 "description": pl.description,
                 "status": pl.status,
                 "review_date": pl.review_date,
-                "created_at": pl.created_at.date(),
+                "created_at": pl.created_at.astimezone(progress.ALMATY).date(),
                 "goals": [
                     {
                         "title": g.title,

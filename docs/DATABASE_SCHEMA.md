@@ -13,7 +13,7 @@ All tables except pure link tables have `created_at`; most have `updated_at`.
 | `case_assignments` | Specialist ↔ case, `is_active` | unique (child, specialist) |
 | `parent_children` | Parent ↔ child | unique (child, parent) |
 | `consent_records` | Append-only consent history (`data_processing`, `parent_portal_access`; pending/granted/withdrawn; `granted_at`, `withdrawn_at`, `recorded_by_id`) | CHECKs; index (child, type) |
-| `support_plans` | Plan: title, description, status, `review_date`, creator | CHECK status; indexes org, child |
+| `support_plans` | Plan: title, description, status, `review_date`, creator | CHECK status; indexes org, child; **partial unique index `uq_one_active_plan_per_child`** (at most one `active` plan per child; migration 0002) |
 | `plan_specialists` | Specialists attached to a plan | unique (plan, specialist) |
 | `goals` | Title, description, expected outcome, baseline, target milestone, status, review date, `approved_for_parent` | CHECK status; index plan |
 | `goal_milestones` | Documented milestone entries (status, note, author, `recorded_at`) | CHECK status; index goal |

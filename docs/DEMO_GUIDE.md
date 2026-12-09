@@ -1,7 +1,7 @@
 # Demo guide
 
 All accounts and records are synthetic. Password for every account: **`BirgeDemo2026!`** (a *public test credential* published for local demos; never reuse it).
-Reset the database to the starting state at any time: `.venv\Scripts\python -m app.seed --reset` (from `backend/`).
+Reset the database to the starting state at any time: `.venv\Scripts\python -m app.seed --reset` (from `backend/`). **This deletes all data in the configured database**: it prints the target and asks you to type `RESET` (add `--yes` to skip the prompt in a script). It refuses to run when `BIRGE_ENVIRONMENT=production`.
 
 | Role | Email |
 |---|---|

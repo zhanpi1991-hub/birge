@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.config import DEV_SECRET, get_settings
 from app.routers import activities, auth, children, insights, plans, users
@@ -9,9 +10,12 @@ from app.routers import activities, auth, children, insights, plans, users
 
 def create_app() -> FastAPI:
     s = get_settings()
-    if s.environment == "production" and s.secret_key == DEV_SECRET:
-        raise RuntimeError("BIRGE_SECRET_KEY must be set in production")
     prod = s.environment == "production"
+    if prod:
+        if s.secret_key == DEV_SECRET or len(s.secret_key) < 32:
+            raise RuntimeError("BIRGE_SECRET_KEY must be set to a random value of at least 32 characters in production")
+        if not s.cookie_secure:
+            raise RuntimeError("BIRGE_COOKIE_SECURE must be true in production (serve the app over HTTPS)")
     app = FastAPI(
         title="BIRGE API",
         version="0.1.0",
@@ -48,8 +52,22 @@ def create_app() -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def validation_handler(_: Request, exc: RequestValidationError):
         # Return field paths and messages only (never echo submitted values).
-        errors = [{"field": ".".join(str(x) for x in e["loc"] if x != "body"), "message": e["msg"]} for e in exc.errors()]
+        errors = [
+            {"field": ".".join(str(x) for x in e["loc"] if x != "body"), "message": e["msg"].removeprefix("Value error, ")}
+            for e in exc.errors()
+        ]
         return JSONResponse(status_code=422, content={"detail": "Validation failed", "errors": errors})
+
+    @app.exception_handler(OverflowError)
+    @app.exception_handler(DataError)
+    async def out_of_range(_: Request, exc: Exception):
+        # e.g. an identifier larger than the database integer range in a path or query parameter
+        return JSONResponse(status_code=422, content={"detail": "Value out of range"})
+
+    @app.exception_handler(IntegrityError)
+    async def conflict(_: Request, exc: IntegrityError):
+        # A database constraint caught what the application checks could not (e.g. a concurrent request).
+        return JSONResponse(status_code=409, content={"detail": "The change conflicts with existing data"})
 
     @app.exception_handler(Exception)
     async def unhandled(_: Request, exc: Exception):

@@ -1,6 +1,6 @@
 """Deterministic synthetic demo data. ALL people and records here are fictional.
 
-Usage:  python -m app.seed [--reset]
+Usage:  python -m app.seed [--reset [--yes]]   (--reset asks for confirmation unless --yes)
 Dates are expressed as offsets from a reference date (today, or BIRGE_SEED_REFERENCE_DATE)
 so the demo always has realistic overdue / upcoming items; the structure is identical every run.
 """
@@ -542,9 +542,41 @@ def seed(db: Session, ref: date | None = None) -> dict[str, int]:
     return {k: u.id for k, u in users.items()}
 
 
+def _guard_not_production() -> None:
+    if get_settings().environment == "production":
+        raise SystemExit(
+            "Refusing to run: BIRGE_ENVIRONMENT is 'production'. The seed script creates demo accounts "
+            "with a public password and must never touch a production database."
+        )
+
+
+def _confirm_reset(db: Session, assume_yes: bool) -> None:
+    from sqlalchemy import func
+    from sqlalchemy.engine import make_url
+
+    from app.models import ChildProfile, User
+
+    target = make_url(get_settings().database_url)
+    target = target.render_as_string(hide_password=True)
+    try:
+        users = db.scalar(select(func.count(User.id)))
+        children = db.scalar(select(func.count(ChildProfile.id)))
+        summary = f"{users} users and {children} child profiles"
+    except Exception:
+        db.rollback()
+        summary = "all rows"
+    print(f"--reset will DELETE ALL DATA ({summary}) in: {target}")
+    if assume_yes:
+        return
+    if input("Type RESET to continue: ").strip() != "RESET":
+        raise SystemExit("Aborted. Nothing was changed.")
+
+
 if __name__ == "__main__":
+    _guard_not_production()
     with SessionLocal() as session:
         if "--reset" in sys.argv:
+            _confirm_reset(session, assume_yes="--yes" in sys.argv)
             reset(session)
         seed(session)
     print("Seeded synthetic demo data. Demo password for all accounts:", DEMO_PASSWORD)

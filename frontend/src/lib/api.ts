@@ -10,6 +10,13 @@ export class ApiError extends Error {
   }
 }
 
+// Used when the response has no JSON body, e.g. the web proxy answering while the API is down or restarting.
+function fallbackMessage(status: number): string {
+  if (status === 429) return "Too many requests. Please wait a moment and try again.";
+  if (status >= 500) return "The server is temporarily unavailable. Please try again in a moment.";
+  return `Request failed (${status})`;
+}
+
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 export async function api<T>(
@@ -45,7 +52,7 @@ export async function api<T>(
   }
   if (!res.ok) {
     const d = data as { detail?: string; errors?: { field: string; message: string }[] } | null;
-    throw new ApiError(res.status, d?.detail ?? `Request failed (${res.status})`, d?.errors ?? []);
+    throw new ApiError(res.status, d?.detail ?? fallbackMessage(res.status), d?.errors ?? []);
   }
   return data as T;
 }

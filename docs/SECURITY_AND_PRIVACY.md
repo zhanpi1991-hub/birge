@@ -7,7 +7,7 @@
 |---|---|---|
 | Password storage | scrypt (N=2^14, r=8, p=1), per-user salt, constant-time compare; hashes never in API responses | `test_login_for_each_role`, `test_admin_user_management` |
 | Authentication | httpOnly, `SameSite=Lax` cookie with signed JWT (8h, `exp`/`sub`/`sv` required, HS256 only); `Secure` flag configurable; deactivated users rejected on the next request; **password change/reset invalidates all earlier sessions** | `test_deactivated_user_...`, `test_tampered_token_rejected`, `test_expired_token_rejected`, `test_password_change_invalidates_existing_sessions` |
-| Brute force | In-memory limiter: 5 failed sign-ins per (email, IP) per 15 min → 429 + `Retry-After`; failures are audited and visible to the organization admin | `test_login_rate_limit_...`, `test_failed_logins_are_visible_...` |
+| Brute force | In-memory limiter: 5 failed sign-ins per (email, client IP) per 15 min (client IP from X-Forwarded-For only when the peer is in `BIRGE_TRUSTED_PROXIES`, rightmost entry) → 429 + `Retry-After`; failures are audited and visible to the organization admin | `test_login_rate_limit_...`, `test_failed_logins_are_visible_...` |
 | CSRF | `SameSite=Lax` + JSON-only bodies (non-JSON content types are rejected) + server-side `Origin` allow-list on POST/PUT/PATCH/DELETE | `test_cross_origin_state_changes_are_refused`, `test_non_json_content_type_cannot_mutate` |
 | Headers | API: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cache-Control: no-store`. Next.js: `nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`. OpenAPI docs are disabled when `BIRGE_ENVIRONMENT=production` | `test_security_headers_and_no_store`, `test_openapi_docs_hidden_in_production` |
 | IDOR | Matrix test attacks 23 endpoints (read and write) as other-family parent, consent-pending parent, other-org admin, other-org specialist and unassigned specialist: no 2xx on any | `test_idor_matrix_*`, `test_every_route_requires_authentication` (enumerates the OpenAPI route table) |
@@ -19,7 +19,7 @@
 | Consent | Append-only history; the **latest** record decides; data-processing consent gates plan content; portal consent gates parent access (detail **and** list endpoints) | `test_parent_portal_consent_gate_and_withdrawal`, `test_withdrawn_data_consent_blocks_clinical_writes` |
 | Input validation | Pydantic with length limits, enums, `extra="forbid"`; business-rule checks (assignee must be on the case, goal must belong to the plan, no future session dates) | workflow tests |
 | Safe errors | Validation responses never echo submitted values; generic 500 body | `test_validation_errors_do_not_echo_submitted_secret` |
-| Audit | Login/failed login, user/case/consent/plan/goal/activity/observation changes, reports, case views, **access denied**; details hold identifiers only | `test_audit_events_for_sensitive_operations` |
+| Audit | Login/failed login, user/case/consent/plan/goal/activity/observation changes, reports, case views, **reading session observations**, **access denied**; details hold identifiers only | `test_audit_events_for_sensitive_operations` |
 | Secrets | `BIRGE_*` environment variables; `.env` git-ignored; production start refuses the development secret | `app/main.py` |
 
 ## Data minimization

@@ -13,6 +13,7 @@ Authentication with session cookie; three roles enforced server-side; organizati
 - Pagination of long lists; server-side PDF.
 - Editing organization details or consent notes; multi-organization membership for one user.
 - A Content-Security-Policy.
+- Token revocation on logout (a copied token stays valid up to 8 h unless the password changes or the user is deactivated).
 
 ## Untested assumptions
 - **PostgreSQL has not been run or verified** (none was available). The schema avoids SQLite-only features but compatibility is unproven.
@@ -20,6 +21,9 @@ Authentication with session cookie; three roles enforced server-side; organizati
 - No automated browser end-to-end tests (Playwright not added: it requires a browser download and the backend API tests plus manual passes already cover the critical flows).
 - Frontend unit/workflow tests mock `fetch`; true front-to-back behavior was verified manually and by backend API tests.
 - Asia/Almaty is used as the single calendar for "today"; behavior for users in other time zones is untested.
+
+## Added in Mission 03 (see [ENGINEERING_SPRINT_REPORT.md](ENGINEERING_SPRINT_REPORT.md))
+Bounded identifiers and control-character rejection, proxy-aware login throttling, a database-level one-active-plan rule, audited observation reads, seed-script safeguards, production start-up validation, and a deployment guide. Remaining engineering gaps: list endpoints are not paginated and issue several queries per case (acceptable at demo scale, not measured beyond it); login throttling still resets on restart and is per process; the one-proxy-hop `X-Forwarded-For` assumption is unit-tested but was not observed end to end against a real Next.js proxy; field-level validation messages show API field names.
 
 ## Security limitations
 See [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md). Key points: no independent review; in-memory login throttling; stateless sessions cannot be individually revoked on logout; no CSRF tokens (SameSite + Origin check + JSON-only); no CSP/HSTS; no encryption at rest, backups, or tamper-evident audit; isolation enforced in application code, not by database policies. Free-text fields may contain whatever staff type.

@@ -233,6 +233,7 @@ def test_openapi_docs_hidden_in_production(monkeypatch):
 
     monkeypatch.setenv("BIRGE_ENVIRONMENT", "production")
     monkeypatch.setenv("BIRGE_SECRET_KEY", "x" * 40)
+    monkeypatch.setenv("BIRGE_COOKIE_SECURE", "true")
     get_settings.cache_clear()
     try:
         a = create_app()

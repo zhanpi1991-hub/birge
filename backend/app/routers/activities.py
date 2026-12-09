@@ -277,7 +277,11 @@ def list_observations(child_id: int, p: Principal = Depends(get_principal), db: 
         .options(selectinload(SessionObservation.goal), selectinload(SessionObservation.specialist))
         .order_by(SessionObservation.session_date.desc(), SessionObservation.id.desc())
     )
-    return [_obs_out(o) for o in rows]
+    result = [_obs_out(o) for o in rows]
+    # Observations are the most sensitive free text in the system: reading them is audited.
+    audit.record(db, org_id=p.org_id, actor_id=p.id, action="observation.view", entity_type="observation", child_id=child.id)
+    db.commit()
+    return result
 
 
 @router.post("/plans/{plan_id}/observations", response_model=ObservationOut, status_code=201)

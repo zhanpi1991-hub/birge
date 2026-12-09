@@ -16,7 +16,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/login", response_model=MeOut)
 def login(data: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = data.email.lower()
-    limit_key = (email, request.client.host if request.client else "unknown")
+    limit_key = (email, ratelimit.client_ip(request))
     ratelimit.check(limit_key)
     user = db.scalar(select(User).where(User.email == email))
     ok = verify_password(data.password, user.password_hash if user else DUMMY_HASH)

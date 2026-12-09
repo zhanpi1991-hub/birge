@@ -65,10 +65,11 @@ def _set_plan_specialists(db: Session, plan: SupportPlan, users: list[User]):
         plan.specialist_links.append(PlanSpecialist(specialist_id=uid))
 
 
-def _ensure_single_active(db: Session, plan: SupportPlan):
+def _ensure_single_active(db: Session, child_id: int, exclude_plan_id: int | None = None):
+    """Friendly pre-check; the unique index uq_one_active_plan_per_child is the real guarantee."""
     other = db.scalar(
         select(SupportPlan.id).where(
-            SupportPlan.child_id == plan.child_id, SupportPlan.status == "active", SupportPlan.id != plan.id
+            SupportPlan.child_id == child_id, SupportPlan.status == "active", SupportPlan.id != (exclude_plan_id or 0)
         )
     )
     if other:
@@ -107,6 +108,8 @@ def list_plans(
 def create_plan(child_id: int, data: PlanCreate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     child = child_for_clinical_write(db, p, child_id)
     specialists = _case_specialists(db, child.id, data.specialist_ids or [p.id])
+    if data.status == "active":
+        _ensure_single_active(db, child.id)
     plan = SupportPlan(
         organization_id=p.org_id,
         child_id=child.id,
@@ -118,8 +121,6 @@ def create_plan(child_id: int, data: PlanCreate, p: Principal = Depends(get_prin
     )
     db.add(plan)
     db.flush()
-    if data.status == "active":
-        _ensure_single_active(db, plan)
     _set_plan_specialists(db, plan, specialists)
     audit.record(
         db,
@@ -153,7 +154,7 @@ def update_plan(plan_id: int, data: PlanUpdate, p: Principal = Depends(get_princ
             continue
         setattr(plan, k, v)
     if plan.status == "active":
-        _ensure_single_active(db, plan)
+        _ensure_single_active(db, plan.child_id, plan.id)
     if spec_ids is not None:
         _set_plan_specialists(db, plan, _case_specialists(db, plan.child_id, spec_ids))
     action = "plan.status_change" if plan.status != old_status else "plan.update"

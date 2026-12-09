@@ -218,3 +218,22 @@ describe("consent", () => {
     expect(screen.getByRole("button", { name: "Withdraw consent: Parent portal access" })).toBeDisabled();
   });
 });
+
+describe("empty plan state wording follows the viewer's role", () => {
+  it("administrators are not told to wait for 'your specialist'", async () => {
+    mockApi(authRoutes(meOf("admin")));
+    const pending = child({ consents: { data_processing: "pending", parent_portal_access: "granted" } });
+    const { unmount } = wrap(<PlanTab child={pending} plans={[]} role="admin" reload={() => {}} />);
+    expect(await screen.findByText(/Record data-processing consent on the Consent tab/)).toBeInTheDocument();
+    expect(screen.queryByText(/your specialist/)).not.toBeInTheDocument();
+    unmount();
+    wrap(<PlanTab child={child()} plans={[]} role="admin" reload={() => {}} />);
+    expect(await screen.findByText(/assigned specialist can create/)).toBeInTheDocument();
+  });
+
+  it("parents keep the family-facing wording", async () => {
+    mockApi(authRoutes(meOf("parent")));
+    wrap(<PlanTab child={child()} plans={[]} role="parent" reload={() => {}} />);
+    expect(await screen.findByText(/once your specialist shares it/)).toBeInTheDocument();
+  });
+});

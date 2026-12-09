@@ -6,6 +6,18 @@ import { GOAL_STATUS_LABEL, PLAN_STATUS_LABEL, fmtDate, fmtDateTime } from "@/li
 import type { Child, Goal, GoalStatus, Plan, PlanStatus } from "@/lib/types";
 import { Badge, Button, Card, EmptyState, ModalForm, SelectField, TextArea, TextField, goalTone, planTone } from "../ui";
 
+function emptyPlanHint(role: string, consentOk: boolean): string {
+  if (role === "specialist")
+    return consentOk
+      ? "Create a plan to define goals and assign activities."
+      : "Data-processing consent must be granted before a plan can be created.";
+  if (role === "admin")
+    return consentOk
+      ? "An assigned specialist can create the support plan."
+      : "Record data-processing consent on the Consent tab; then an assigned specialist can create the plan.";
+  return "A plan will appear here once your specialist shares it.";
+}
+
 export function PlanTab({
   child,
   plans,
@@ -28,7 +40,7 @@ export function PlanTab({
       <>
         <EmptyState
           title="No support plan yet"
-          hint={specialist ? (consentOk ? "Create a plan to define goals and assign activities." : "Data-processing consent must be granted before a plan can be created.") : "A plan will appear here once your specialist shares it."}
+          hint={emptyPlanHint(role, consentOk)}
           action={specialist && consentOk ? <Button onClick={() => setModal("plan")}>Create support plan</Button> : undefined}
         />
         {modal === "plan" && <PlanForm child={child} onClose={() => setModal(null)} onDone={reload} />}

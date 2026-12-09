@@ -1,7 +1,32 @@
 # Demo guide
 
 All accounts and records are synthetic. Password for every account: **`BirgeDemo2026!`** (a *public test credential* published for local demos; never reuse it).
-Reset the database to the starting state at any time: `.venv\Scripts\python -m app.seed --reset` (from `backend/`). **This deletes all data in the configured database**: it prints the target and asks you to type `RESET` (add `--yes` to skip the prompt in a script). It refuses to run when `BIRGE_ENVIRONMENT=production`.
+
+## Run the demo in an isolated environment (recommended)
+The scripts in `scripts/` run a **separate throwaway database** (`backend/demo.db`, git-ignored) with the API on **:8001** and the web app on **:3001** (a production build, so no development overlays). They never touch `backend/birge.db` or anything running on :8000 / :3000. Prerequisites: `backend/.venv` created and `pip install -r requirements.txt` done; `npm ci` done in `frontend/`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo-reset.ps1   # migrate + load pristine synthetic data into demo.db
+powershell -ExecutionPolicy Bypass -File scripts\demo-start.ps1   # start API :8001 and web :3001 (first run builds the frontend)
+powershell -ExecutionPolicy Bypass -File scripts\demo-stop.ps1    # stop only the demo servers
+```
+Then open <http://localhost:3001/login>. **Restore a clean state** (after rehearsing or if someone changed data): run `demo-reset.ps1`; servers can stay running. The pristine dataset shows exactly: *Active cases 4 · Specialists 2 · Active plans 2 · Pending 7 · Overdue 3 · Completion 42%*.
+
+If you launch these from an automated tool whose output pipe waits for child processes, the tool may appear to hang after the servers are already up; in a normal terminal the script returns. Logs: `.demo-api.log`, `.demo-web.log` (git-ignored).
+
+### Manual equivalent
+```powershell
+cd backend
+$env:BIRGE_DATABASE_URL = "sqlite:///./demo.db"
+.venv\Scriptslembic upgrade head
+.venv\Scripts\python -m app.seed --reset --yes
+$env:BIRGE_CORS_ORIGINS = "http://localhost:3001,http://127.0.0.1:3001"
+.venv\Scripts\python -m uvicorn app.main:app --port 8001
+# second terminal
+cd frontend
+$env:BIRGE_API_URL = "http://127.0.0.1:8001"; npm run build; npm run start -- -p 3001
+```
+`--reset` deletes all data in the configured database: it prints the target and asks you to type `RESET` (`--yes` skips the prompt) and refuses to run when `BIRGE_ENVIRONMENT=production`. If you serve the app on another origin, add it to `BIRGE_CORS_ORIGINS` or writes return 403.
 
 | Role | Email |
 |---|---|
@@ -23,7 +48,7 @@ Reset the database to the starting state at any time: `.venv\Scripts\python -m a
 7. **Parent** (`madina@birge.demo`) — *My child* shows only BRG-0001. *Support plan*: only goals approved for sharing are visible (the draft "Requests a break using a card" is hidden). *Activities*: **Mark completed** and **Add feedback** on the new activity.
 8. Back as the **specialist**: the activity shows completed and the parent's feedback. *Progress* tab: completion rate, weekly chart and counts updated; milestone status unchanged. Click *Generate report* → *Print / save as PDF*.
 9. **Isolation demos**
-   - As Madina, open `http://localhost:3000/cases/2` — the API answers 404 (not found / not accessible); `…/audit` → access denied.
+   - As Madina, open `http://localhost:3001/cases/2` — the API answers 404 (not found / not accessible); `…/audit` → access denied.
    - As `aliya@birge.demo`: the plan is hidden until she records **portal access** consent in the Consent tab.
    - As `admin@other.demo`: sees only `BRG-9001`; none of the first organization's data.
 10. Back as admin: *Audit log → Access denied* shows the attempts.

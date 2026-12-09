@@ -1,4 +1,7 @@
-"""Milo: a small, rule-based daily-support helper for children. NOT an AI model, therapist or friend.
+"""Milo's deterministic layer: fixed templates, keyword lists and safety replies. Milo is not a therapist or friend.
+
+This module contains no model call. Free-text chat can additionally use an optional LLM (app/milo_ai.py, app/llm.py);
+this module still supplies the buttons' answers, the safety replies and the fallback when no provider is configured.
 
 Design (see docs/AI_SAFETY.md): it works only on the child's own approved tasks, answers from fixed vetted
 templates in en/ru/kk, never echoes or stores what the child typed, and sends sensitive topics to a trusted adult.
@@ -11,6 +14,13 @@ DISCLOSURE = {
     "en": "Milo is a computer helper, not a person. Milo does not remember what you say and cannot give health advice.",
     "ru": "Мило — компьютерный помощник, а не человек. Мило не запоминает, что ты говоришь, и не даёт советов о здоровье.",
     "kk": "Мило — компьютерлік көмекші, адам емес. Мило сенің айтқаныңды есінде сақтамайды және денсаулық туралы кеңес бермейді.",
+}
+
+# Used when Milo's AI (a language model) is switched on. Draft ru/kk wording: needs native-speaker review.
+DISCLOSURE_AI = {
+    "en": "Milo is a computer helper that uses AI (artificial intelligence). Milo is not a person and cannot give health advice. Milo does not remember what you say. For big feelings or problems, ask a grown-up you trust.",
+    "ru": "Мило — компьютерный помощник с ИИ (искусственным интеллектом). Мило — не человек и не даёт советов о здоровье. Мило не запоминает, что ты говоришь. Если у тебя сильные чувства или проблемы, расскажи взрослому, которому ты доверяешь.",
+    "kk": "Мило — жасанды интеллектті (ЖИ) пайдаланатын компьютерлік көмекші. Мило — адам емес және денсаулық туралы кеңес бермейді. Мило сенің айтқаныңды есінде сақтамайды. Қатты сезім немесе қиындық болса, сенімді ересекке айт.",
 }
 
 # Keywords from ALL languages are always checked, whatever language the child has selected. A false alarm only

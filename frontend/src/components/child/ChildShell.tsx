@@ -86,7 +86,7 @@ export function ChildShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function HelpDialog({ onClose }: { onClose: () => void }) {
+export function HelpDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const [sent, setSent] = useState<ChildHelp | null>(null);
   const [error, setError] = useState<string | null>(null);

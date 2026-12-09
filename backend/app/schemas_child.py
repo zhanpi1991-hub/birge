@@ -75,10 +75,17 @@ class ChildHome(BaseModel):
     milo_enabled: bool
 
 
+class MiloTurn(In):
+    role: Literal["user", "milo"]
+    text: str = Field(max_length=400)
+
+
 class MiloIn(In):
     intent: Literal["what_now", "schedule", "steps", "explain", "choose", "encourage", "help"] | None = None
     message: str | None = Field(default=None, max_length=200)
     task_id: int | None = Field(default=None, ge=1, le=2_147_483_647)
+    # Earlier turns of this one conversation, kept only in the browser and sent back for context. Never stored.
+    history: list[MiloTurn] = Field(default_factory=list, max_length=6)
 
 
 class MiloOut(BaseModel):
@@ -88,8 +95,12 @@ class MiloOut(BaseModel):
     task_id: int | None = None
     safety: bool = False
     disclosure: str
+    # "ai": written by a language model; "rules": built-in keyword/template answer; "safety": fixed safety reply.
+    source: Literal["ai", "rules", "safety"] = "rules"
+    ai_available: bool = False
 
 
 class MiloInfo(BaseModel):
     enabled: bool
     disclosure: str
+    ai_available: bool = False

@@ -90,6 +90,15 @@ def plan_of(client, child_id, status="active"):
 
 
 @pytest.fixture(autouse=True)
+def _reset_milo_limits():
+    from app import milo_limits
+
+    milo_limits.reset()
+    yield
+    milo_limits.reset()
+
+
+@pytest.fixture(autouse=True)
 def _reset_login_limiter():
     from app import ratelimit
 

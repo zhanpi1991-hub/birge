@@ -111,6 +111,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "kk": "Өзгеріс бар деректермен қайшы келеді",
     },
     "Internal server error": {"ru": "Внутренняя ошибка сервера", "kk": "Сервердің ішкі қатесі"},
+    "Milo needs a rest. Please try again in a little while": {
+        "ru": "Мило нужно отдохнуть. Попробуй ещё раз немного позже",
+        "kk": "Милоға демалу керек. Сәл кейінірек қайталап көр",
+    },
     "Validation failed": {"ru": "Проверка данных не пройдена", "kk": "Деректерді тексеру өтпеді"},
     "All specialist ids must be active specialists in your organization": {
         "ru": "Все выбранные специалисты должны быть активными сотрудниками вашей организации",

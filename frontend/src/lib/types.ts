@@ -279,6 +279,8 @@ export interface MiloReply {
   task_id: number | null;
   safety: boolean;
   disclosure: string;
+  source: "ai" | "rules" | "safety";
+  ai_available: boolean;
 }
 
 // ---- Help-request inbox (adults)

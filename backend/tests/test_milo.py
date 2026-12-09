@@ -116,7 +116,7 @@ def test_milo_stores_nothing_and_never_repeats_what_the_child_wrote(v2, login, d
     assert r["intent"] == "private" and r["safety"] is True
     assert "hunter2" not in r["text"] and "Abay" not in r["text"]
     events = db.scalars(select(AuditEvent).where(AuditEvent.action == "milo.use")).all()
-    assert len(events) == 1 and events[0].detail == {"intent": "private", "safety": True}
+    assert len(events) == 1 and events[0].detail == {"intent": "private", "safety": True, "source": "safety"}
     assert "hunter2" not in str([(e.detail, e.entity_type) for e in db.scalars(select(AuditEvent))])
 
 

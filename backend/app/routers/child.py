@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit, childspace, milo
+from app import audit, childspace, milo, milo_ai, milo_limits
 from app.access import ChildContext, consent_granted, get_child_context
+from app.config import get_settings
 from app.db import get_db, utcnow
-from app.models import CaseAssignment, FeelingCheckin, HelpRequest, ParentChild
+from app.llm import build_provider
+from app.models import CaseAssignment, FeelingCheckin, HelpRequest, ParentChild, User
 from app.schemas_child import Achievements, CheckinIn, ChildHome, HelpIn, HelpOut, MiloIn, MiloInfo, MiloOut, TaskDetail
 from app.serializers import today
 
@@ -132,21 +134,58 @@ def ask_for_help(data: HelpIn, ctx: ChildContext = Depends(get_child_context), d
     return HelpOut.model_validate(req)
 
 
+def get_milo_provider():
+    """The configured language-model provider, or None. A function (not a constant) so tests can substitute a fake."""
+    return build_provider(get_settings())
+
+
+def _disclosure(lang: str, ai: bool) -> str:
+    table = milo.DISCLOSURE_AI if ai else milo.DISCLOSURE
+    return table.get(lang, table["en"])
+
+
+def _scrub_terms(db: Session, ctx: ChildContext) -> list[str]:
+    """Identifying strings removed from anything sent to the provider: the child, their adults and the case code."""
+    terms = [ctx.child.display_name, ctx.child.case_code, ctx.principal.user.full_name, ctx.principal.user.email]
+    adults = db.scalars(
+        select(User).where(
+            User.id.in_(
+                select(ParentChild.parent_id)
+                .where(ParentChild.child_id == ctx.child.id)
+                .union(select(CaseAssignment.specialist_id).where(CaseAssignment.child_id == ctx.child.id))
+            )
+        )
+    )
+    for u in adults:
+        terms += [u.full_name, u.email, *u.full_name.split()]
+    terms += ctx.child.display_name.split()
+    return [t for t in terms if t and len(t) >= 2]
+
+
 @router.get("/milo", response_model=MiloInfo)
 def milo_info(ctx: ChildContext = Depends(get_child_context), db: Session = Depends(get_db)):
     lang = ctx.principal.user.language
-    return MiloInfo(
-        enabled=consent_granted(db, ctx.child.id, "ai_companion"), disclosure=milo.DISCLOSURE.get(lang, milo.DISCLOSURE["en"])
-    )
+    enabled = consent_granted(db, ctx.child.id, "ai_companion")
+    ai = enabled and get_milo_provider() is not None
+    return MiloInfo(enabled=enabled, disclosure=_disclosure(lang, ai), ai_available=ai)
+
+
+_DETERMINISTIC = {"what_now", "schedule", "steps", "explain", "choose", "encourage", "help"}
 
 
 @router.post("/milo", response_model=MiloOut)
 def milo_say(data: MiloIn, ctx: ChildContext = Depends(get_child_context), db: Session = Depends(get_db)):
-    """Milo answers from the child's own approved tasks. Nothing the child typed is stored or repeated."""
+    """Milo answers from the child's own approved tasks. Nothing the child typed is stored, logged or repeated back.
+
+    Buttons are answered by fixed templates. Free text goes through the safety layers in app/milo_ai.py and, only if all
+    pass and a provider is configured, to a language model. See docs/AI_SAFETY.md.
+    """
     if not consent_granted(db, ctx.child.id, "ai_companion"):
         raise HTTPException(status_code=403, detail="Milo is not switched on for this account")
-    if data.intent is None and not (data.message and data.message.strip()):
+    message = (data.message or "").strip()
+    if data.intent is None and not message:
         raise HTTPException(status_code=422, detail="Choose a button or write a short message")
+    settings = get_settings()
     lang = ctx.principal.user.language
     t = today()
     shown, _ = childspace.todays_schedule(childspace.visible_activities(db, ctx.child.id), t)
@@ -157,13 +196,32 @@ def milo_say(data: MiloIn, ctx: ChildContext = Depends(get_child_context), db: S
         loc = childspace.localized(a, lang)
         steps = list(loc["steps"]) or ([loc["instructions"]] if loc["instructions"] else [])
         plain.append({"id": a.id, "title": loc["title"], "steps": steps})
-    intent = data.intent or milo.classify(data.message or "")
     task = None
     if data.task_id is not None:
         task = next((x for x in plain if x["id"] == data.task_id), None)
         if task is None:
             _own_task(db, ctx, data.task_id)  # 404 for foreign or unapproved tasks
-    reply = milo.respond(intent, lang, plain, t.toordinal(), task)
+    provider = get_milo_provider()
+    if data.intent is not None and data.intent in _DETERMINISTIC:
+        r = milo.respond(data.intent, lang, plain, t.toordinal(), task)
+        res = milo_ai.Result(
+            r.intent, r.text, r.action, r.task_id, r.safety, "safety" if r.safety else "rules", provider is not None
+        )
+    else:
+        milo_limits.check_and_record(ctx.child.id, settings.milo_rate_per_minute, settings.milo_rate_per_day)
+        res = milo_ai.converse(
+            message=message,
+            history=[milo_ai.Turn(h.role, h.text) for h in data.history],
+            lang=lang,
+            open_tasks=plain,
+            current_task=task,
+            provider=provider,
+            terms=_scrub_terms(db, ctx),
+            max_tokens=settings.milo_max_output_tokens,
+        )
+    detail = {"intent": res.intent, "safety": res.safety, "source": res.source}  # never the message or the reply
+    if res.discarded:
+        detail["discarded"] = res.discarded
     audit.record(
         db,
         org_id=ctx.principal.org_id,
@@ -172,14 +230,16 @@ def milo_say(data: MiloIn, ctx: ChildContext = Depends(get_child_context), db: S
         entity_type="child",
         entity_id=ctx.child.id,
         child_id=ctx.child.id,
-        detail={"intent": reply.intent, "safety": reply.safety},  # never the message text
+        detail=detail,
     )
     db.commit()
     return MiloOut(
-        intent=reply.intent,
-        text=reply.text,
-        action=reply.action,
-        task_id=reply.task_id,
-        safety=reply.safety,
-        disclosure=milo.DISCLOSURE.get(lang, milo.DISCLOSURE["en"]),
+        intent=res.intent,
+        text=res.text,
+        action=res.action,
+        task_id=res.task_id,
+        safety=res.safety,
+        disclosure=_disclosure(lang, provider is not None),
+        source=res.source,
+        ai_available=provider is not None,
     )

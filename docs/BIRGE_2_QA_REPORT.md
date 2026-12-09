@@ -280,3 +280,26 @@ Prerequisites before migrating the real database (not done): stop all processes 
 * The embedded-browser ICU gap is handled for Kazakh dates only; other Intl output (numbers, relative time) was not found to be affected.
 * No independent security, privacy or legal review; no accessibility testing with assistive technology; no testing with children, parents or specialists; PostgreSQL untested.
 * The string audit cannot find text assembled from fragments at run time; the leak test only knows dictionary strings.
+
+---
+
+# Phase 7: Milo with a language model
+
+**Live AI status: UNVERIFIED.** No provider key was configured, so no real provider call was made. The provider adapter (Anthropic Messages API, default model `claude-haiku-5-5`) is verified only against mocked HTTP. Design and risks: [AI_SAFETY.md](AI_SAFETY.md).
+
+| Part | Kind |
+|---|---|
+| Free-text chat answers (when `BIRGE_MILO_PROVIDER` + `BIRGE_MILO_API_KEY` set) | Real LLM, unverified live |
+| Buttons (What now, My day, Explain, Choose, Encourage) | Deterministic templates, no model |
+| Distress / medical / personal data / dependency / injection replies | Deterministic safety fallback, model never called |
+| No provider or provider failure | Built-in reply labelled "Built-in answer (not AI)" |
+
+**Configuration:** `BIRGE_MILO_PROVIDER` (`anthropic`), `BIRGE_MILO_API_KEY`, `BIRGE_MILO_MODEL`, `BIRGE_MILO_TIMEOUT_SECONDS` (12), `BIRGE_MILO_MAX_OUTPUT_TOKENS` (300), `BIRGE_MILO_RATE_PER_MINUTE` (10), `BIRGE_MILO_RATE_PER_DAY` (150). Documented in `backend/.env.example`; the key is never sent to the browser.
+
+**Results:** backend `pytest` **339 passed** (250 earlier + 89 new in `test_milo_ai.py`; audit assertion in `test_milo.py` updated for the new `source` field); Vitest **115 passed** (103 + 12 in `milo-chat.test.tsx`); Ruff check and format check clean; `tsc --noEmit` clean; ESLint clean; `next build` compiles. `backend/birge.db` hash unchanged.
+
+**Covered by tests (mocked provider):** request minimisation (no names, e-mails, case codes, phones, ids), no raw message persistence or logging (all tables and logs scanned), consent and child isolation, injection and distress/medical/personal-info stopped before the provider in en/ru/kk (incl. spaced-out letters), model flags, output validation, provider errors/timeouts/malformed output, rate limits (429 + Retry-After, localized), oversized input, adapter error mapping, key never in responses or logs.
+
+**Browser check** (isolated demo, no key, 375px, English): AI badge and explanation, "AI is switched off" note, labelled safety message, locked chat with "Ask a grown-up", no horizontal overflow. Russian/Kazakh pages were covered by Vitest only, not by browser in this phase.
+
+**Remaining risks:** real model behaviour on children's input and its ru/kk quality unverified; identifier scrubbing is pattern-based; keyword safety is crude; provider retention is outside BIRGE's control; rate limits are per process and in memory; no clinical, legal or red-team review; ru/kk interface text awaits native review.

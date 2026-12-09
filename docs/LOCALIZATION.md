@@ -20,6 +20,9 @@ Status: all adult pages, the Parent Hub, Child Space and Milo are available in E
 - Signed in: choosing a language saves it to the account (`PATCH /auth/me/language`) and applies it after the save returns. On sign-in the account's saved language wins, unless the person explicitly picked a language on the sign-in page, in which case that choice is saved to the account. A language left in `localStorage` by someone else therefore does not override an account's saved preference.
 - Switching language remounts the page and refetches data, so content does not briefly appear in the previous language.
 
+## Milo's AI chat
+The interface strings (`milo.*`) and the fixed safety replies are dictionary/template text in all three languages. AI answers are generated in the child's account language by the model on request (`Answer in Russian/Kazakh/English` in the prompt) and are **not** translated or edited by BIRGE. If the model answers in the wrong script the answer is discarded and a built-in reply is shown. Safety keyword and injection patterns cover English, Russian and Kazakh and are always applied regardless of the selected language.
+
 ## Deliberately not translated (known limitations)
 - Text written by people: goal and plan titles, observations, feedback, family messages, task text (unless a specialist enters a task translation for the child), user names.
 - The body of deterministic drafts, and text frozen inside report snapshots (reviewed insight text, dynamic "missing evidence" items, edited sections). Freezing them in English keeps the snapshot fingerprint independent of the viewer's language; the interface shows a note. Static report limitations and section labels are translated on the frontend from codes.
@@ -37,7 +40,8 @@ The fallback detector is limited to full dictionary sentences of three or more w
 ## Items needing native-speaker review
 1. All `ru.ts` and `kk.ts` strings (about 880 keys), prioritising: consent and privacy explanations, withdrawal wording, report-sharing and approval dialogs, error messages.
 2. `backend/app/narrative_catalog.py` and the templates in `backend/app/i18n.py` (insight titles, caveats, definitions, notices).
-3. Milo replies and its disclosure in `backend/app/milo.py` (also needs child-development review), plus Milo's ru/kk keyword lists.
+3. Milo replies and disclosures in `backend/app/milo.py` (also needs child-development review), Milo's ru/kk keyword and injection patterns, the new `milo.*` chat labels, **and the model-facing system prompt** (`app/milo_ai.py`; it is English and instructs the model to answer in the child's language).
+3a. **The language model's own Russian and Kazakh answers cannot be reviewed in advance.** Their quality, grammar, register and appropriateness for children are unverified; the code only checks the script (Cyrillic vs Latin), not the wording. Kazakh in particular needs live evaluation by native speakers before use.
 4. Kazakh grammar of interpolated sentences (case endings, plural forms) where a name or number is inserted; templates cannot inflect words.
 5. Terminology consistency (case, plan, goal, milestone, observation) across both languages.
 

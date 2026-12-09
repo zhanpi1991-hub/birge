@@ -20,26 +20,28 @@ A simplified, calm view for a child who has their own login. It shows only the a
 ## Permissions and consent
 - Only users with role `child` linked to a `ChildAccount` can reach `/child/*`. Every route depends on `get_child_context` (`backend/app/access.py`): the child sees **only their own profile**; other roles get 403.
 - Access requires both `child_space_access` **and** `data_processing` consent to be currently *granted* for that child, the child's case must not be closed, and the account must belong to the same organization. If either consent is withdrawn the child's API calls return 403 immediately.
-- Milo additionally requires `ai_companion` consent; without it `POST /child/milo` returns 403 and the home page reports Milo as disabled. (The consent is named `ai_companion` for historical reasons; Milo does not use AI, see below.)
+- Milo additionally requires `ai_companion` consent; without it `POST /child/milo` returns 403 and the home page reports Milo as disabled, and no provider call is made. (`ai_companion` now means exactly what it says: consent to the AI helper. With the provider off, Milo still needs it.)
 - Consent history is append-only: each change is a new record. Admins and the linked parent can record consent; the child cannot.
 - Task lookups return the same 404 whether a task does not exist, belongs to someone else, or is not approved for the child.
 - Only an administrator can create a child account (`POST /children/{id}/child-account`); a child cannot self-register.
 
-## Milo (rule-based, not an AI model)
-Milo is a small keyword-and-template helper in `backend/app/milo.py`.
-- **No language model, no external service, no network call.** Intent is chosen either from a button or by matching keyword lists (`classify`). Replies are fixed, hand-written templates in English, Russian and Kazakh filled with the child's own approved task titles and steps.
-- Intents: what now, schedule, steps, explain, choose, encourage, help. Safety intents: sensitive, medical, private, dependency, override.
-- Sensitive, medical, private-information, dependency and "override" messages return a fixed reply that points to a trusted adult and offers the help button. Keywords of all three languages are checked whatever language the child selected. A false alarm only redirects to an adult.
-- Milo does not echo or store what the child typed (messages are limited to 200 characters). The audit entry `milo.use` stores only the intent label and a safety flag.
-- A disclosure that Milo is a computer helper, not a person, and cannot give health advice, is returned with every reply.
-- Unknown messages get a fixed "I can't help with that, try a button or ask an adult" reply.
+## Milo (AI helper with rule-based safeguards)
+Milo is a chat helper in `backend/app/milo.py` (fixed templates and keyword lists), `backend/app/milo_ai.py` (safety layers and prompt) and `backend/app/llm.py` (provider interface). Full design, data flow and risks: [AI_SAFETY.md](AI_SAFETY.md).
+- **Two kinds of answers.** Buttons (What now?, My day, Explain my task, Help me choose, Encourage me) are **deterministic templates** filled with the child's own approved tasks; no model is involved. Free-text messages and the prompts "riddle / fun fact / game / say hello" go to a **language model only when an operator has configured one** (`BIRGE_MILO_PROVIDER`, `BIRGE_MILO_API_KEY`). Otherwise they get the older keyword-and-template reply.
+- **Honest labelling.** Every Milo message is labelled in the chat: "AI answer", "Built-in answer (not AI)" or "Safety message". A badge and a short note say Milo is an AI helper, not a person, can make mistakes and does not remember the chat; when no provider is configured the page says Milo's AI is switched off.
+- **Safety first.** Distress, danger, medical, personal-information, dependency and rule-changing messages are caught before the model is called and get a fixed localized reply pointing to a trusted adult. After such a reply the chat pauses and offers "Ask a grown-up" (the existing help flow). The model must also self-flag; its output is validated and may be discarded. "Ask a grown-up" and "Stop chatting" are always visible.
+- **Consent.** Requires `child_space_access`, `data_processing` and `ai_companion`; withdrawing any of them stops Milo on the next request. Without a provider, withdrawing consent still has the same effect.
+- **Privacy.** The message, earlier turns of the same open chat (at most 6) and up to 5 scrubbed task titles may be sent to the provider; no names, e-mails, case codes, reports, notes or parent messages. Nothing the child writes and nothing Milo says is stored or logged by BIRGE (audit keeps intent, safety flag, source). The conversation exists only in the browser tab. See AI_SAFETY.md for what the provider may retain.
+- **Limits.** 200 characters per message; 10 requests/minute and 150/day per child by default (429 with a friendly message); 12 second provider timeout, with fallback to the built-in reply on any failure.
+- Milo can suggest riddles, small word games and facts, explain simple things and help pick or break down a task. It does not diagnose, give health or medication advice, do schoolwork for the child, decide about plans or goals, ask for personal details or encourage secrecy; these are prompt rules **and** code checks.
+- Languages: English, Russian, Kazakh (the child's account language). The Russian and Kazakh interface text, templates and prompts are drafts awaiting native review; the real model's Russian and Kazakh quality is unverified.
 
 ## What adults see
 - Specialists and parents see help requests in an inbox (acknowledge / resolve) and the feelings check-in history for assigned or linked children.
 - Specialists control which activities are child-visible; the child never sees goals, observations, reports, insights or notes.
 
 ## Limitations and known risks
-- Keyword matching is crude: it will miss rephrased or misspelled distress, and it will falsely trigger on innocent words. It is **not a safeguarding system** and must never be relied on to detect harm. Real deployment needs a documented escalation procedure with trained staff.
+- Keyword matching in the safety layers is crude: it will miss rephrased or misspelled distress, and it will falsely trigger on innocent words. It is **not a safeguarding system** and must never be relied on to detect harm. Real deployment needs a documented escalation procedure with trained staff.
 - Help requests are not monitored in real time; nobody is paged. An adult must open the inbox.
 - Reminders only appear while the page is open.
 - Russian and Kazakh Milo, UI and task-translation wording is a machine/assistant draft, not reviewed by native speakers or child-development specialists. Reading level was not tested with children.

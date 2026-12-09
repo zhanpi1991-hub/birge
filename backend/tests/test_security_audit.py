@@ -11,7 +11,13 @@ from app.seed import ACCOUNTS, DEMO_PASSWORD
 from app.serializers import ALMATY, today
 from tests.conftest import plan_of
 
-PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/logout"), ("GET", "/api/health")}
+PUBLIC = {
+    ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/logout"),
+    ("GET", "/api/health"),
+    ("GET", "/api/demo/accounts"),
+    ("POST", "/api/demo/login"),
+}  # 404 unless BIRGE_DEMO_MODE
 
 
 def _api_routes():

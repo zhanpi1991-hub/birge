@@ -8,6 +8,7 @@ interface AuthState {
   me: Me | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<Me>;
+  switchTo: (me: Me) => void;
   logout: () => Promise<void>;
 }
 
@@ -47,7 +48,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setMe(null);
   }, []);
 
-  const value = useMemo(() => ({ me, loading, login, logout }), [me, loading, login, logout]);
+  const switchTo = useCallback((m: Me) => setMe(m), []);
+
+  const value = useMemo(() => ({ me, loading, login, logout, switchTo }), [me, loading, login, logout, switchTo]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -58,5 +61,5 @@ export function useAuth(): AuthState {
 }
 
 export function homeFor(role: Me["role"]): string {
-  return role === "parent" ? "/cases" : "/dashboard";
+  return role === "child" ? "/child" : role === "parent" ? "/cases" : "/dashboard";
 }

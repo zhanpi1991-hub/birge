@@ -3,14 +3,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError, IntegrityError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import i18n
 from app.config import DEV_SECRET, get_settings
-from app.routers import activities, auth, children, insights, plans, users
+from app.routers import activities, auth, child, children, demo, family, insights, plans, users
 
 
 def create_app() -> FastAPI:
     s = get_settings()
     prod = s.environment == "production"
+    if prod and s.demo_mode:
+        raise RuntimeError("BIRGE_DEMO_MODE must not be enabled in production (it exposes one-click demo sign-in)")
     if prod:
         if s.secret_key == DEV_SECRET or len(s.secret_key) < 32:
             raise RuntimeError("BIRGE_SECRET_KEY must be set to a random value of at least 32 characters in production")
@@ -33,7 +37,9 @@ def create_app() -> FastAPI:
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("origin")
             if origin is not None and origin not in origins:
-                return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+                return JSONResponse(
+                    status_code=403, content={"detail": i18n.translate("Origin not allowed", i18n.request_language(request))}
+                )
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -50,24 +56,37 @@ def create_app() -> FastAPI:
     )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_handler(_: Request, exc: RequestValidationError):
-        # Return field paths and messages only (never echo submitted values).
+    async def validation_handler(request: Request, exc: RequestValidationError):
+        # Return field paths and localized messages only (never echo submitted values).
+        lang = i18n.request_language(request)
         errors = [
-            {"field": ".".join(str(x) for x in e["loc"] if x != "body"), "message": e["msg"].removeprefix("Value error, ")}
+            {"field": ".".join(str(x) for x in e["loc"] if x != "body"), "message": i18n.validation_message(e, lang)}
             for e in exc.errors()
         ]
-        return JSONResponse(status_code=422, content={"detail": "Validation failed", "errors": errors})
+        return JSONResponse(status_code=422, content={"detail": i18n.translate("Validation failed", lang), "errors": errors})
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        detail = exc.detail
+        if isinstance(detail, str):
+            detail = i18n.translate(detail, i18n.request_language(request))
+        return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=getattr(exc, "headers", None))
 
     @app.exception_handler(OverflowError)
     @app.exception_handler(DataError)
-    async def out_of_range(_: Request, exc: Exception):
+    async def out_of_range(request: Request, exc: Exception):
         # e.g. an identifier larger than the database integer range in a path or query parameter
-        return JSONResponse(status_code=422, content={"detail": "Value out of range"})
+        return JSONResponse(
+            status_code=422, content={"detail": i18n.translate("Value out of range", i18n.request_language(request))}
+        )
 
     @app.exception_handler(IntegrityError)
-    async def conflict(_: Request, exc: IntegrityError):
+    async def conflict(request: Request, exc: IntegrityError):
         # A database constraint caught what the application checks could not (e.g. a concurrent request).
-        return JSONResponse(status_code=409, content={"detail": "The change conflicts with existing data"})
+        return JSONResponse(
+            status_code=409,
+            content={"detail": i18n.translate("The change conflicts with existing data", i18n.request_language(request))},
+        )
 
     @app.exception_handler(Exception)
     async def unhandled(_: Request, exc: Exception):
@@ -77,7 +96,7 @@ def create_app() -> FastAPI:
     def health():
         return {"status": "ok"}
 
-    for r in (auth, users, children, plans, activities, insights):
+    for r in (auth, users, children, plans, activities, insights, child, family, demo):
         app.include_router(r.router, prefix="/api")
     return app
 

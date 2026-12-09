@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # Peers whose X-Forwarded-For header is trusted (the Next.js server that proxies /api to this API).
     # Assumes exactly one trusted proxy hop; see docs/DEPLOYMENT.md.
     trusted_proxies: str = "127.0.0.1,::1"
+    # Explicit demo mode: enables the role switcher for the synthetic demo accounts. Never allowed in production.
+    demo_mode: bool = False
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Optional fixed date (YYYY-MM-DD) used by the seed script for reproducible demos.
     seed_reference_date: str | None = None

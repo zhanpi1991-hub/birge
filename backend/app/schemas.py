@@ -4,12 +4,15 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-Role = Literal["admin", "specialist", "parent"]
+Role = Literal["admin", "specialist", "parent", "child"]
+Language = Literal["en", "ru", "kk"]
+Icon = Literal["sun", "moon", "food", "brush", "book", "walk", "play", "home", "music", "hand", "star", "bag"]
+TimeOfDay = Literal["morning", "afternoon", "evening"]
 ChildStatus = Literal["active", "paused", "closed"]
 PlanStatus = Literal["draft", "active", "on_hold", "completed", "archived"]
 GoalStatus = Literal["not_started", "in_progress", "milestone_reached", "needs_review", "discontinued"]
 ActivityStatus = Literal["pending", "in_progress", "completed", "cancelled"]
-ConsentType = Literal["data_processing", "parent_portal_access"]
+ConsentType = Literal["data_processing", "parent_portal_access", "child_space_access", "ai_companion"]
 ConsentStatus = Literal["pending", "granted", "withdrawn"]
 
 
@@ -28,7 +31,8 @@ class In(BaseModel):
     @field_validator("*", mode="after")
     @classmethod
     def _no_control_characters(cls, v):
-        if isinstance(v, str) and _CONTROL.search(v):
+        items = v if isinstance(v, list) else [v]
+        if any(isinstance(x, str) and _CONTROL.search(x) for x in items):
             raise ValueError("Control characters are not allowed")
         return v
 
@@ -63,6 +67,11 @@ class MeOut(BaseModel):
     user: UserBrief
     role: Role
     organization: OrgOut
+    language: Language = "en"
+
+
+class LanguageIn(In):
+    language: Language
 
 
 class UserCreate(In):
@@ -221,12 +230,29 @@ class FeedbackOut(Out):
     author: UserBrief
 
 
+Step = Annotated[str, Field(min_length=1, max_length=160)]
+
+
+class ActivityTranslation(In):
+    title: str = Field(min_length=1, max_length=200)
+    instructions: str | None = Field(default=None, max_length=4000)
+    steps: list[Step] | None = Field(default=None, max_length=8)
+
+
+Translations = dict[Literal["ru", "kk"], ActivityTranslation]
+
+
 class ActivityCreate(In):
     title: str = Field(min_length=1, max_length=200)
     instructions: str | None = Field(default=None, max_length=4000)
     goal_id: Id | None = None
     assignee_id: Id | None = None
     due_date: date | None = None
+    child_visible: bool = False
+    steps: list[Step] | None = Field(default=None, max_length=8)
+    icon: Icon | None = None
+    time_of_day: TimeOfDay | None = None
+    translations: Translations | None = None
 
 
 class ActivityUpdate(In):
@@ -236,6 +262,11 @@ class ActivityUpdate(In):
     assignee_id: Id | None = None
     due_date: date | None = None
     status: ActivityStatus | None = None
+    child_visible: bool | None = None
+    steps: list[Step] | None = Field(default=None, max_length=8)
+    icon: Icon | None = None
+    time_of_day: TimeOfDay | None = None
+    translations: Translations | None = None
 
 
 class ActivityOut(BaseModel):
@@ -253,6 +284,11 @@ class ActivityOut(BaseModel):
     is_overdue: bool
     created_at: datetime
     completed_at: datetime | None
+    child_visible: bool = False
+    steps: list[str] | None = None
+    icon: str | None = None
+    time_of_day: str | None = None
+    translations: dict | None = None
     feedback: list[FeedbackOut] = []
 
 

@@ -5,9 +5,12 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Logo, TextField } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
+import { LanguageSelect, useI18n } from "@/lib/i18n";
+import { DemoSwitcher } from "@/components/DemoSwitcher";
 
 export default function LoginPage() {
   const { me, loading, login } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,31 +46,32 @@ export default function LoginPage() {
         </span>
         <div>
           <p className="max-w-md text-3xl font-semibold leading-tight tracking-tight">
-            One support team. One shared understanding.
+            {t("login.tagline")}
           </p>
           <p className="mt-4 max-w-md text-brand-100">
-            Coordinate individual support plans, measurable goals and everyday activities between
-            families, specialists and administrators.
+            {t("login.blurb")}
           </p>
         </div>
-        <p className="text-xs text-brand-200">Demonstration environment — synthetic data only.</p>
+        <p className="text-xs text-brand-200">{t("login.demoNote")}</p>
       </div>
-      <div className="flex items-center justify-center p-6">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-5" aria-label="Sign in">
+      <div className="relative flex items-center justify-center p-6">
+        <form onSubmit={submit} className="w-full max-w-sm space-y-5" aria-label={t("login.title")}>
           <div className="lg:hidden">
             <Logo />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-            <p className="mt-1 text-sm text-ink-soft">Use the account provided by your organization.</p>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("login.title")}</h1>
+            <p className="mt-1 text-sm text-ink-soft">{t("login.subtitle")}</p>
           </div>
-          <TextField label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <TextField label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <TextField label={t("login.email")} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <TextField label={t("login.password")} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           {error && <Alert>{error}</Alert>}
           <Button type="submit" loading={busy} className="w-full">
-            Sign in
+            {t("login.title")}
           </Button>
+          <DemoSwitcher />
         </form>
+        <LanguageSelect className="absolute right-4 top-4" />
       </div>
     </div>
   );

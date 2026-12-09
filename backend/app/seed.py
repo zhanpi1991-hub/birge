@@ -579,4 +579,7 @@ if __name__ == "__main__":
             _confirm_reset(session, assume_yes="--yes" in sys.argv)
             reset(session)
         seed(session)
+        from app import seed_v2
+
+        seed_v2.run(session)
     print("Seeded synthetic demo data. Demo password for all accounts:", DEMO_PASSWORD)

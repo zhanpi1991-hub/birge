@@ -1,4 +1,14 @@
 export const SESSION_EXPIRED_EVENT = "birge:session-expired";
+export const LANG_STORAGE_KEY = "birge.lang";
+
+/** The language chosen in this browser; the API localizes its error messages with it. */
+export function currentLanguage(): string {
+  try {
+    return (typeof window !== "undefined" && window.localStorage.getItem(LANG_STORAGE_KEY)) || "en";
+  } catch {
+    return "en";
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -32,7 +42,10 @@ export async function api<T>(
   try {
     res = await fetch(`/api${path}${qs ? `?${qs}` : ""}`, {
       method: opts.method ?? "GET",
-      headers: opts.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: {
+        ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        "Accept-Language": currentLanguage(),
+      },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       credentials: "same-origin",
     });

@@ -3,14 +3,27 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit, ratelimit
-from app.access import Principal, get_principal
+from app.access import Principal, get_any_principal
 from app.config import get_settings
 from app.db import get_db
 from app.models import Membership, Organization, User
-from app.schemas import LoginIn, MeOut, OrgOut, UserBrief
+from app.schemas import LanguageIn, LoginIn, MeOut, OrgOut, UserBrief
 from app.security import DUMMY_HASH, create_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def set_session_cookie(response: Response, user: User) -> None:
+    s = get_settings()
+    response.set_cookie(
+        s.cookie_name,
+        create_token(user.id, user.password_hash),
+        httponly=True,
+        samesite="lax",
+        secure=s.cookie_secure,
+        max_age=s.access_token_minutes * 60,
+        path="/",
+    )
 
 
 @router.post("/login", response_model=MeOut)
@@ -40,21 +53,17 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
         )
         db.commit()
         raise HTTPException(status_code=401, detail="Incorrect email or password")
-    s = get_settings()
-    response.set_cookie(
-        s.cookie_name,
-        create_token(user.id, user.password_hash),
-        httponly=True,
-        samesite="lax",
-        secure=s.cookie_secure,
-        max_age=s.access_token_minutes * 60,
-        path="/",
-    )
+    set_session_cookie(response, user)
     ratelimit.reset(limit_key)
     audit.record(db, org_id=membership.organization_id, actor_id=user.id, action="auth.login")
     db.commit()
     org = db.get(Organization, membership.organization_id)
-    return MeOut(user=UserBrief.model_validate(user), role=membership.role, organization=OrgOut.model_validate(org))
+    return MeOut(
+        user=UserBrief.model_validate(user),
+        role=membership.role,
+        organization=OrgOut.model_validate(org),
+        language=user.language,
+    )
 
 
 @router.post("/logout", status_code=204)
@@ -63,6 +72,24 @@ def logout(response: Response, db: Session = Depends(get_db)):
 
 
 @router.get("/me", response_model=MeOut)
-def me(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+def me(p: Principal = Depends(get_any_principal), db: Session = Depends(get_db)):
     org = db.get(Organization, p.org_id)
-    return MeOut(user=UserBrief.model_validate(p.user), role=p.role, organization=OrgOut.model_validate(org))
+    return MeOut(
+        user=UserBrief.model_validate(p.user),
+        role=p.role,
+        organization=OrgOut.model_validate(org),
+        language=p.user.language,
+    )
+
+
+@router.patch("/me/language", response_model=MeOut)
+def set_language(data: LanguageIn, p: Principal = Depends(get_any_principal), db: Session = Depends(get_db)):
+    p.user.language = data.language
+    db.commit()
+    org = db.get(Organization, p.org_id)
+    return MeOut(
+        user=UserBrief.model_validate(p.user),
+        role=p.role,
+        organization=OrgOut.model_validate(org),
+        language=p.user.language,
+    )

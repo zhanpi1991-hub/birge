@@ -7,7 +7,8 @@ import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { UserOut } from "@/lib/types";
 
-const ROLE_LABEL = { admin: "Administrator", specialist: "Specialist", parent: "Parent" };
+const ROLE_LABEL = { admin: "Administrator", specialist: "Specialist", parent: "Parent",
+  child: "Child" };
 
 export default function PeoplePage() {
   return (

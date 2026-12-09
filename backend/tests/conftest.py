@@ -95,3 +95,23 @@ def _reset_login_limiter():
     ratelimit.clear_all()
     yield
     ratelimit.clear_all()
+
+
+@pytest.fixture()
+def v2(db_factory):
+    """Adds the BIRGE 2.0 synthetic data (child accounts, routines, notes) on top of the base seed."""
+    from app import seed_v2
+
+    with db_factory() as s:
+        seed_v2.run(s)
+
+
+@pytest.fixture()
+def login(make_client):
+    def _login(email: str) -> TestClient:
+        c = make_client()
+        r = c.post("/api/auth/login", json={"email": email, "password": DEMO_PASSWORD})
+        assert r.status_code == 200, r.text
+        return c
+
+    return _login

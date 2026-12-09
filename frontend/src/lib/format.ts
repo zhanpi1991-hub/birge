@@ -1,4 +1,11 @@
 const TZ = "Asia/Almaty";
+const LOCALES: Record<string, string> = { en: "en-GB", ru: "ru-RU", kk: "kk-KZ" };
+let LOCALE = "en-GB";
+
+/** Called by the i18n provider; dates are rendered in the selected language, always in Almaty time. */
+export function setLocale(lang: string) {
+  LOCALE = LOCALES[lang] ?? "en-GB";
+}
 
 /** Today's calendar date (YYYY-MM-DD) in Kazakhstan, matching the backend's definition of "today". */
 export function todayAlmaty(): string {
@@ -9,7 +16,7 @@ export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   // Date-only strings are calendar dates; avoid timezone shifts.
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00Z`) : new Date(iso);
-  return d.toLocaleDateString("en-GB", {
+  return d.toLocaleDateString(LOCALE, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -19,7 +26,7 @@ export function fmtDate(iso: string | null | undefined): string {
 
 export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-GB", {
+  return new Date(iso).toLocaleString(LOCALE, {
     day: "numeric",
     month: "short",
     hour: "2-digit",

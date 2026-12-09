@@ -12,3 +12,6 @@ filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.ruff.lint.per-file-ignores]
 "app/seed.py" = ["E501"]
+"app/seed_v2.py" = ["E501"]  # long synthetic narrative strings
+"app/milo.py" = ["E501"]  # vetted message templates
+"app/i18n.py" = ["E501"]

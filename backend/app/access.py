@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.models import (
     CaseAssignment,
+    ChildAccount,
     ChildProfile,
     ConsentRecord,
     Membership,
@@ -32,7 +33,8 @@ class Principal:
         return self.user.id
 
 
-def get_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
+def get_any_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
+    """Authenticate any role. Only /auth/me and the child-space routes use this directly."""
     token = request.cookies.get(get_settings().cookie_name)
     auth = request.headers.get("authorization", "")
     if not token and auth.lower().startswith("bearer "):
@@ -55,6 +57,35 @@ def get_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
     if m is None:
         raise unauth
     return Principal(user=user, org_id=m.organization_id, role=m.role)
+
+
+def get_principal(p: Principal = Depends(get_any_principal), db: Session = Depends(get_db)) -> Principal:
+    """Principal for every adult route. Children are fenced out here (deny by default): several adult
+    helpers treat 'not specialist, not parent' as organization-wide, so a child must never reach them."""
+    if p.role == "child":
+        audit.record(db, org_id=p.org_id, actor_id=p.id, action="access.denied", detail={"reason": "child_role_fence"})
+        db.commit()
+        raise HTTPException(status_code=403, detail="You do not have permission to do this")
+    return p
+
+
+@dataclass
+class ChildContext:
+    principal: Principal
+    child: ChildProfile
+
+
+def get_child_context(p: Principal = Depends(get_any_principal), db: Session = Depends(get_db)) -> ChildContext:
+    """The only way a child reaches data: their own linked profile, with both consents granted."""
+    if p.role != "child":
+        raise HTTPException(status_code=403, detail="You do not have permission to do this")
+    account = db.scalar(select(ChildAccount).where(ChildAccount.user_id == p.id))
+    child = db.get(ChildProfile, account.child_id) if account else None
+    if child is None or child.organization_id != p.org_id or child.status == "closed":
+        raise HTTPException(status_code=403, detail="This account is not set up yet")
+    if not consent_granted(db, child.id, "child_space_access") or not consent_granted(db, child.id, "data_processing"):
+        raise HTTPException(status_code=403, detail="Child space is not switched on for this account")
+    return ChildContext(principal=p, child=child)
 
 
 def require_roles(*roles: str):

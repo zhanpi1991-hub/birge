@@ -1,4 +1,5 @@
-export type Role = "admin" | "specialist" | "parent";
+export type Role = "admin" | "specialist" | "parent" | "child";
+export type Lang = "en" | "ru" | "kk";
 export type ChildStatus = "active" | "paused" | "closed";
 export type PlanStatus = "draft" | "active" | "on_hold" | "completed" | "archived";
 export type GoalStatus =
@@ -22,6 +23,7 @@ export interface Me {
   user: UserBrief;
   role: Role;
   organization: { id: number; name: string };
+  language?: Lang;
 }
 
 export interface PlanBrief {
@@ -216,4 +218,65 @@ export interface Report {
     follow_up: string | null;
   }[];
   disclaimer: string;
+}
+
+// ---- Child space
+export type Feeling = "happy" | "calm" | "tired" | "worried" | "upset";
+export interface ChildTask {
+  id: number;
+  title: string;
+  icon: string | null;
+  time_of_day: "morning" | "afternoon" | "evening" | null;
+  status: string;
+  done: boolean;
+  carried_over: boolean;
+  step_count: number;
+}
+export interface ChildTaskDetail extends ChildTask {
+  steps: string[];
+  instructions: string | null;
+}
+export interface ChildReminder {
+  kind: "now" | "later" | "waiting";
+  task_id: number;
+  title: string;
+  time_of_day: string | null;
+}
+export interface ChildBadge {
+  key: string;
+  earned: boolean;
+  threshold: number;
+  value: number;
+}
+export interface ChildAchievements {
+  completed_total: number;
+  completed_today: number;
+  streak_days: number;
+  badges: ChildBadge[];
+}
+export interface ChildHelp {
+  id: number;
+  target: "parent" | "specialist";
+  status: "open" | "resolved";
+  created_at: string;
+}
+export interface ChildHome {
+  as_of: string;
+  display_name: string;
+  language: string;
+  schedule: ChildTask[];
+  later_count: number;
+  reminders: ChildReminder[];
+  checkin_today: Feeling | null;
+  open_help: ChildHelp[];
+  achievements: ChildAchievements;
+  milo_enabled: boolean;
+}
+export interface MiloReply {
+  intent: string;
+  text: string;
+  action: "open_task" | "offer_help" | null;
+  task_id: number | null;
+  safety: boolean;
+  disclosure: string;
 }

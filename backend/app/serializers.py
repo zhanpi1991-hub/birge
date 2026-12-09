@@ -56,6 +56,11 @@ def activity_out(a: Activity, child_code: str, child_id: int, parent_view: bool,
         is_overdue=progress.is_overdue(a, t),
         created_at=a.created_at,
         completed_at=a.completed_at,
+        child_visible=a.child_visible,
+        steps=a.steps,
+        icon=a.icon,
+        time_of_day=a.time_of_day,
+        translations=a.translations,
         feedback=[FeedbackOut.model_validate(f) for f in a.feedback],
     )
 

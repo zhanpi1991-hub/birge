@@ -11,18 +11,19 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, UTCDateTime, utcnow
 
-ROLES = ("admin", "specialist", "parent")
+ROLES = ("admin", "specialist", "parent", "child")
 CHILD_STATUSES = ("active", "paused", "closed")
 PLAN_STATUSES = ("draft", "active", "on_hold", "completed", "archived")
 GOAL_STATUSES = ("not_started", "in_progress", "milestone_reached", "needs_review", "discontinued")
 ACTIVITY_STATUSES = ("pending", "in_progress", "completed", "cancelled")
-CONSENT_TYPES = ("data_processing", "parent_portal_access")
+CONSENT_TYPES = ("data_processing", "parent_portal_access", "child_space_access", "ai_companion")
 CONSENT_STATUSES = ("pending", "granted", "withdrawn")
 
 
@@ -48,6 +49,7 @@ class User(TimestampMixin, Base):
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(300), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    language: Mapped[str] = mapped_column(String(5), default="en", server_default="en", nullable=False)
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
 
 
@@ -217,6 +219,13 @@ class Activity(TimestampMixin, Base):
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     completed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Child Space: only activities a specialist/admin explicitly approves are shown to the child.
+    child_visible: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    steps: Mapped[list | None] = mapped_column(JSON)
+    icon: Mapped[str | None] = mapped_column(String(20))
+    time_of_day: Mapped[str | None] = mapped_column(String(12))
+    # Optional reviewed translations for the child: {"ru": {"title", "steps", "instructions"}, "kk": {...}}
+    translations: Mapped[dict | None] = mapped_column(JSON)
     plan: Mapped[SupportPlan] = relationship(back_populates="activities")
     goal: Mapped[Goal | None] = relationship(back_populates="activities")
     assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
@@ -266,3 +275,79 @@ class AuditEvent(Base):
     detail: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
     actor: Mapped[User | None] = relationship()
+
+
+# ----------------------------------------------------------------- BIRGE 2.0
+FEELINGS = ("happy", "calm", "tired", "worried", "upset")
+HELP_TARGETS = ("parent", "specialist")
+NOTE_KINDS = ("conclusion", "summary_draft", "review_questions", "adaptations", "recommendation")
+
+
+class ChildAccount(Base):
+    """Links a login with role 'child' to exactly one child profile."""
+
+    __tablename__ = "child_accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), unique=True, nullable=False)
+    user: Mapped[User] = relationship()
+    child: Mapped[ChildProfile] = relationship()
+
+
+class FeelingCheckin(Base):
+    """A one-tap feeling picked from a fixed list. No free text, so nothing private can be typed in."""
+
+    __tablename__ = "feeling_checkins"
+    __table_args__ = (CheckConstraint(_in("feeling", FEELINGS), name="ck_feeling"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    feeling: Mapped[str] = mapped_column(String(12), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+
+
+class HelpRequest(Base):
+    __tablename__ = "help_requests"
+    __table_args__ = (
+        CheckConstraint(_in("target", HELP_TARGETS), name="ck_help_target"),
+        CheckConstraint(_in("status", ("open", "resolved")), name="ck_help_status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    activity_id: Mapped[int | None] = mapped_column(ForeignKey("activities.id", ondelete="SET NULL"))
+    target: Mapped[str] = mapped_column(String(12), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), default="open", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    activity: Mapped[Activity | None] = relationship()
+
+
+class ScheduledSession(TimestampMixin, Base):
+    """An upcoming support session shown to the family."""
+
+    __tablename__ = "scheduled_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    specialist_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=45, nullable=False)
+    specialist: Mapped[User] = relationship()
+
+
+class ReportNote(TimestampMixin, Base):
+    """Specialist-approved text attached to a case: own conclusions, or a calculated draft the specialist reviewed."""
+
+    __tablename__ = "report_notes"
+    __table_args__ = (
+        CheckConstraint(_in("kind", NOTE_KINDS), name="ck_note_kind"),
+        CheckConstraint(_in("source", ("specialist", "calculated_draft")), name="ck_note_source"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    shared_with_parent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    approved_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_by: Mapped[User] = relationship()

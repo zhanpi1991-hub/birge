@@ -18,3 +18,27 @@ frontend/node_modules/
 frontend/.next/
 frontend/next-env.d.ts
 frontend/*.tsbuildinfo
+
+# more local / secret-bearing files (defence in depth)
+venv/
+.venv/
+node_modules/
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+secrets.*
+*.log
+tmp/
+.tmp/
+dist/
+build/
+coverage/
+.coverage
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

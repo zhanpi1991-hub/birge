@@ -2,6 +2,7 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Public placeholder for local development only. The app refuses to start in production with it.
 DEV_SECRET = "dev-only-insecure-secret-change-me"
 
 

@@ -1,6 +1,6 @@
 # BIRGE — 5-minute demonstration script
 
-Setup (before judges arrive): backend and frontend running, database in a known state (`python -m app.seed --reset` from `backend/` if you want the pristine dataset), browser at <http://localhost:3000/login>, a second private window ready for the parent. Password for all accounts: `BirgeDemo2026!`. All data is synthetic.
+Setup (before judges arrive): backend and frontend running, database in a known state (`python -m app.seed --reset` from `backend/` if you want the pristine dataset), browser at <http://localhost:3000/login>, a second private window ready for the parent. Password for all accounts: `BirgeDemo2026!` (public test credential for synthetic demo data; never reuse it). All data is synthetic.
 
 ## 0:00 — Hook (20 s)
 "Support for a child involves a specialist, a parent and a coordinator, but their plan usually lives in separate documents and chats. BIRGE gives them one shared plan. This is a hypothesis we are validating; today I will show the product, not claim results."

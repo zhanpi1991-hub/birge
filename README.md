@@ -38,7 +38,9 @@ npm run dev
 
 Open <http://localhost:3000>. API docs: <http://localhost:8000/api/docs>.
 
-## Demo accounts (synthetic) — password for all: `BirgeDemo2026!`
+## Demo accounts — PUBLIC TEST CREDENTIALS (synthetic data only)
+
+> These accounts and the password `BirgeDemo2026!` are **published on purpose for local demonstration**. They exist only in a locally seeded database containing fictional people and children. Never reuse this password anywhere, never run the seed script against a real or production database, and change `BIRGE_SECRET_KEY` in any shared deployment.
 
 | Role | Email | Notes |
 |---|---|---|

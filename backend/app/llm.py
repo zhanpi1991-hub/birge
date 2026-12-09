@@ -40,7 +40,6 @@ class LlmRequest:
     system: str
     messages: list[LlmMessage]
     max_tokens: int = 300
-    temperature: float = 0.6
 
 
 class LlmProvider(Protocol):
@@ -64,7 +63,10 @@ class AnthropicProvider:
         body = {
             "model": self.model,
             "max_tokens": req.max_tokens,
-            "temperature": req.temperature,
+            # Claude Haiku 5.5 rejects non-default sampling parameters (400), so none are sent. Thinking is off and
+            # effort low: short chat answers, and thinking tokens would otherwise eat the small max_tokens budget.
+            "thinking": {"type": "disabled"},
+            "output_config": {"effort": "low"},
             "system": req.system,
             "messages": [{"role": m.role, "content": m.content} for m in req.messages],
         }

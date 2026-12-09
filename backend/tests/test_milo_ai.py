@@ -120,7 +120,7 @@ def test_the_request_sent_to_the_provider_contains_only_the_minimum(v2, login, p
     assert re.search(r"- Call \[name\].* \[email\] .*\[number\]", req.system)  # the approved task title, scrubbed
     assert "Wake up" not in req.system  # steps are included only for the task the child opened
     assert "password" not in sent.lower().replace("passwords", "")  # no secrets in context (rule text only mentions passwords)
-    assert req.max_tokens <= 300 and req.temperature <= 1
+    assert req.max_tokens <= 300
 
 
 def test_steps_are_sent_only_for_the_task_in_question(v2, login, provider):
@@ -437,6 +437,9 @@ def test_anthropic_adapter_builds_a_correct_request(monkeypatch):
     assert seen["headers"]["x-api-key"] == "test-key-not-real" and seen["headers"]["anthropic-version"]
     assert seen["json"]["model"] == "claude-haiku-5-5" and seen["json"]["system"] == "rules"
     assert seen["json"]["messages"] == [{"role": "user", "content": "hi"}] and seen["json"]["max_tokens"] == 50
+    # Haiku 5.5 returns 400 for non-default sampling parameters; thinking would consume the small token budget.
+    assert not {"temperature", "top_p", "top_k"} & set(seen["json"])
+    assert seen["json"]["thinking"] == {"type": "disabled"} and seen["json"]["output_config"] == {"effort": "low"}
 
 
 @pytest.mark.parametrize(

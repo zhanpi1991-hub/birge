@@ -219,3 +219,64 @@ All `ru.ts` / `kk.ts` strings (consent, privacy, withdrawal and sharing wording 
 3. Only then run `alembic upgrade head` on the real database, in a maintenance window, and keep the backup.
 4. Decide on PostgreSQL for any multi-user deployment (untested here) and set a real `BIRGE_SECRET_KEY`; demo mode (`BIRGE_DEMO_MODE`) must be off.
 5. Native review of ru/kk text, an independent security and privacy review, legal review for Kazakhstan, and a safeguarding procedure for help requests are required before real children's data is used.
+
+---
+
+# Release preparation pass (baseline `0d47748`)
+
+No features were added. Nothing is pushed or deployed. `backend/birge.db` was never modified (SHA-256 `70efc7cb…8b30` before and after; still at migration 0002; `alembic upgrade head` was not run on it).
+
+## 1. Kazakh date formatting
+**Cause.** The browser used for testing (the embedded Chromium build) has no Kazakh month names in its ICU data, so `Intl.DateTimeFormat("kk-KZ", {month:"short"})` returns the numeric placeholder `M12` ("М12 9"). Node's full-ICU prints correctly (`2026 ж. 9 жел.`), so the fault is in the runtime's locale data, not in the identifiers (`en-GB`, `ru-RU`, `kk-KZ`) or options.
+**Fix** (`frontend/src/lib/format.ts`). Formatting still goes through `Intl`; only when the Kazakh result has no real month name does a 12-entry abbreviated-month table fill in, in the same word order as CLDR (`2026 ж. 9 жел.`, `9 жел., 18:27`). No month names are hardcoded for English or Russian. Almaty time and date-only (UTC noon) handling are unchanged.
+**Regression tests** (`format.test.ts`): EN/RU/KK date and date-time output; all 12 Kazakh months contain letters; Almaty midnight stays on the right day; a mocked ICU that prints `M12` falls back correctly.
+Browser re-check after the fix: Kazakh audit, consent history and parent hub show `9 жел., 18:48`.
+
+## 2. Hardcoded-string audit
+Method: a script over every `.tsx` (JSX text, `placeholder`/`title`/`aria-label`/`alt` attributes, `alert`/`confirm`/error calls), a regex search for capitalised English literals in all `.ts`/`.tsx`, and a comparison of every `detail=` string raised by the API with the server catalog.
+Found and fixed:
+* Child reminders list `aria-label="reminders"` → `child.reminders` (en/ru/kk).
+* Browser tab title was English only → `app.title` per language (set after Next applies its metadata; there is a brief English title before hydration).
+* **23 API error messages had no ru/kk translation** (report approval/sharing/edit rules, message limit, consent for messages, "not found" variants, stale-draft message, selection errors). Added to the server catalog; two f-string messages became fixed strings so they can be translated. A new test fails if any static `detail="…"` lacks both translations.
+* Layout defect found in the browser: an off-screen `sr-only` span in table headers widened the page at 375 px (`/people`, also `/audit`, `/cases`) because the scroll wrapper was not a positioning context. The wrappers are now `relative`; overflow is gone.
+Intentionally left in English: user-written text (goals, plans, observations, feedback, family messages, specialist notes); seeded demo records and the organization name; the body of deterministic drafts and everything frozen in a report snapshot (including evidence labels such as "Morning routine (due 2026-12-02, pending)" in approved reports); form field identifiers in validation lists (the message is translated, the field name such as `content` is the API name); audit `detail` keys/values (technical, e.g. `count: 2`); the brand name; the language names in the language selector; the example case code placeholder `BRG-0006`; the `useAuth must be used inside AuthProvider` developer error.
+Limit of the method: the scan finds string literals, not text assembled at run time from several fragments.
+
+## 3. Browser verification (isolated demo database, production build, synthetic data)
+Language persistence was checked by changing the language, reading `/auth/me` (`language` saved on the account) and reloading. Date formatting, consent messages and errors were checked in every language that was open. "Sample" means a scan for raw keys, English sentences and numeric month placeholders.
+
+| Role | EN | RU | KK |
+|---|---|---|---|
+| Admin | audit | dashboard, case + consent tab, audit | people, audit, case page, consent tab (withdrew portal consent in the UI; regrant checked), cases |
+| Specialist | Intelligence | (earlier pass) dashboard, case, Intelligence, reports, print summary, activities | Intelligence, reports, approved report builder, then 375 px dashboard/case/Intelligence/report/help |
+| Parent | hub at 375 px | hub, reports tab, shared report | hub with the paused-consent message; 375 px hub |
+| Child | home | Child Space home, Milo "what now" and a distress phrase (earlier pass) | Milo, stars; 375 px home, Milo, stars |
+
+* **Consent and revocation (live):** withdrawing parent-portal consent showed the localized "paused" notice in KK and returned 403 with the message in en/ru/kk; re-granting restored the hub. Withdrawing `child_space_access` returned 403 in en/ru/kk and re-granting restored it. Un-sharing the approved report returned 404 "Отчёт не найден" to the parent and removed it from the hub; re-sharing restored it.
+* **Errors:** a 422 posted in Russian returned translated field messages ("Недопустимое значение", "Слишком короткое значение").
+* **375 px:** no horizontal overflow on any page listed above after the `relative` fix (admin people/cases/audit re-measured at 375).
+* **Not covered by hand:** every route × every language × every role was not opened (for example specialist EN dashboard/activities, parent EN/KK report page, child RU/EN task detail). The automated route matrix (`adult-localization.test.tsx`) covers all adult routes in ru and kk. No screen-reader or real-device testing.
+
+## 4. Final regression (exact results)
+
+| Check | Result |
+|---|---|
+| Backend `pytest` (full suite) | **250 passed**, 0 failed (249 + 1 new: error-message translation guard) |
+| Frontend Vitest (full suite) | **103 passed** in 11 files (98 + 5 new date tests) |
+| Ruff check / format check on `app`, `tests`, `scripts` | clean / clean (55 files) |
+| `tsc --noEmit` | clean |
+| ESLint | clean |
+| `next build` | compiles; 15 static pages generated |
+| `scripts/migration_rehearsal.py` on a copy of `backend/birge.db` | ALL CHECKS PASSED (below) |
+
+## 5. Database safety: rehearsal of migrations 0003–0006
+The documented sequence (backup with SQLite's online-backup API, verify, migrate, check, restore) is in [DEPLOYMENT.md](DEPLOYMENT.md#upgrading-an-existing-database-from-revision-0002-to-0006-backup-rehearsal-migrate-restore). It was rehearsed only on copies with `scripts/migration_rehearsal.py`, which opens the source read-only:
+backup `integrity_check` ok and `foreign_key_check` empty (source at 0002, 15 tables) → upgrade copy to **0006** → `alembic check` clean → `integrity_check` ok, `foreign_key_check` empty → row counts of all existing tables unchanged → downgrade to 0002 and upgrade again → integrity ok → restoring the backup is byte-identical and back at **0002** → a fresh empty database reaches 0006, `alembic check` clean, integrity ok → source file hash unchanged. The documented backup commands were also run on a scratch copy (backup created, hash printed, `[('ok',)]`).
+Prerequisites before migrating the real database (not done): stop all processes using it; take and verify a backup as documented; rerun the rehearsal on that day's file; run `alembic upgrade head` and verify (`current` = 0006, `alembic check`, integrity); keep the backup; restore by copying it back (do not rely on `downgrade` in production). PostgreSQL is untested; a real `BIRGE_SECRET_KEY` is required and `BIRGE_DEMO_MODE` must be off.
+
+## 6. Remaining limitations and translation-review requirements
+* Unchanged from the previous section: Russian/Kazakh text is an assistant-written draft needing native review (consent, privacy, withdrawal and sharing wording first; server narrative catalog and templates; Milo replies and keywords; terminology; Kazakh inflection around inserted names/numbers; the 12 Kazakh month abbreviations in the fallback table).
+* The page title shows English for a moment before hydration in ru/kk.
+* The embedded-browser ICU gap is handled for Kazakh dates only; other Intl output (numbers, relative time) was not found to be affected.
+* No independent security, privacy or legal review; no accessibility testing with assistive technology; no testing with children, parents or specialists; PostgreSQL untested.
+* The string audit cannot find text assembled from fragments at run time; the leak test only knows dictionary strings.

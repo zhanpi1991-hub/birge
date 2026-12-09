@@ -33,7 +33,7 @@ function AuditInner() {
         {data?.length === 0 ? (
           <EmptyState title={t("audit.empty")} />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <div className="relative overflow-x-auto rounded-xl border border-line bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-ink-faint">
                 <tr>

@@ -862,6 +862,8 @@ export const en = {
   "rb.ap.willSave": "Your unsaved changes will be saved first.",
   "rb.ap.saveFirst": "Save the draft first.",
   "rb.ap.approve": "Approve",
+  "child.reminders": "Reminders",
+  "app.title": "BIRGE — one support team, one shared understanding",
 } as const;
 
 export type Key = keyof typeof en;

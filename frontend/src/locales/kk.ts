@@ -864,4 +864,6 @@ export const kk: Record<Key, string> = {
   "rb.ap.willSave": "Алдымен сақталмаған өзгерістеріңіз сақталады.",
   "rb.ap.saveFirst": "Алдымен жобаны сақтаңыз.",
   "rb.ap.approve": "Бекіту",
+  "child.reminders": "Еске салғыштар",
+  "app.title": "BIRGE — бір қолдау тобы, ортақ түсіністік",
 };

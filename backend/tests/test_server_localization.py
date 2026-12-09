@@ -128,3 +128,20 @@ def test_draft_label_keeps_the_not_ai_statement_in_every_language(v2, login, db,
     assert body["is_ai"] is False
     assert CYRILLIC.search(body["label"])
     assert "ЖИ" in body["label"] or "ИИ" in body["label"]  # the label still says it was not made by AI
+
+
+def test_every_static_error_message_has_a_russian_and_kazakh_translation():
+    """Guards against a new HTTPException(detail="...") being added without translations."""
+    import glob
+
+    detail = re.compile(r'detail=(["\'])(.+?)\1')
+    missing = []
+    for path in glob.glob("app/**/*.py", recursive=True):
+        text = open(path, encoding="utf8").read()
+        for m in detail.finditer(text):
+            msg = m.group(2)
+            if "{" in msg:
+                continue
+            if set(i18n.CATALOG.get(msg, {})) != {"ru", "kk"}:
+                missing.append((path, msg))
+    assert missing == []

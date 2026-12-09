@@ -48,7 +48,7 @@ export default function ChildHomePage() {
       <h1 className="text-3xl font-extrabold text-brand-900">{t("child.today")}</h1>
 
       {data.reminders.length > 0 && (
-        <ul className="space-y-2" aria-label="reminders">
+        <ul className="space-y-2" aria-label={t("child.reminders")}>
           {data.reminders.map((r) => (
             <li key={r.task_id}>
               <Link

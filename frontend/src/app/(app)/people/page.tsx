@@ -40,7 +40,7 @@ function PeopleInner() {
         actions={<Button onClick={() => setCreating(true)}>{t("people.add")}</Button>} />
       {err && <p role="alert" className="mb-3 text-sm text-bad-fg">{err}</p>}
       <AsyncBoundary loading={loading && !data} error={error} onRetry={reload}>
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <div className="relative overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-ink-faint">
               <tr>

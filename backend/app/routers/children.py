@@ -25,6 +25,10 @@ from app.schemas import (
 from app.serializers import child_out
 
 router = APIRouter(prefix="/children", tags=["children"])
+NOT_ACTIVE = {
+    "specialist": "All specialist ids must be active specialists in your organization",
+    "parent": "All parent ids must be active parents in your organization",
+}
 
 
 def _members(db: Session, org_id: int, ids: list[int], role: str) -> list[User]:
@@ -43,7 +47,7 @@ def _members(db: Session, org_id: int, ids: list[int], role: str) -> list[User]:
         )
     ).all()
     if len(users) != len(ids):
-        raise HTTPException(status_code=422, detail=f"All {role} ids must be active {role}s in your organization")
+        raise HTTPException(status_code=422, detail=NOT_ACTIVE[role])
     return list(users)
 
 

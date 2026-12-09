@@ -864,4 +864,6 @@ export const ru: Record<Key, string> = {
   "rb.ap.willSave": "Сначала будут сохранены ваши несохранённые изменения.",
   "rb.ap.saveFirst": "Сначала сохраните черновик.",
   "rb.ap.approve": "Утвердить",
+  "child.reminders": "Напоминания",
+  "app.title": "BIRGE — одна команда поддержки, общее понимание",
 };

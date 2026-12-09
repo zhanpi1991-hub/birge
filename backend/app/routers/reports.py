@@ -17,6 +17,10 @@ from app.schemas import In
 from app.serializers import today
 
 router = APIRouter(tags=["reports"])
+NOT_IN_CASE = {
+    "observation_ids": "Some selected observation ids do not belong to this case",
+    "milestone_ids": "Some selected milestone ids do not belong to this case",
+}
 
 
 class FollowUpIn(In):
@@ -94,7 +98,7 @@ def _generate(
             if lenient:
                 wanted = [w for w in wanted if w in valid[k]]
             if set(wanted) - valid[k]:
-                raise HTTPException(status_code=422, detail=f"Some selected {k.replace('_', ' ')} do not belong to this case")
+                raise HTTPException(status_code=422, detail=NOT_IN_CASE[k])
             sel[k] = sorted(set(wanted))
     insights = _insights(rec, per, evidence_days)
     reviews = _latest_reviews(db, child.id)

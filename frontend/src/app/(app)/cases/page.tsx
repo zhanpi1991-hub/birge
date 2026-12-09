@@ -51,7 +51,7 @@ export default function CasesPage() {
             action={me?.role === "admin" ? <Button onClick={() => setCreating(true)}>{t("cases.new")}</Button> : undefined}
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <div className="relative overflow-x-auto rounded-xl border border-line bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-ink-faint">
                 <tr>

@@ -37,3 +37,28 @@ Create real users through the application's admin screens. **Do not run `app.see
 - [ ] A backup and restore procedure exists for the database (none is provided).
 - [ ] You understand there is no CSP/HSTS header from the app (set HSTS at the proxy), no per-session revocation, and per-process in-memory login throttling (run a single API process or accept per-process counters).
 - [ ] No real children's data until legal basis, retention and an independent security review exist.
+
+## Upgrading an existing database from revision 0002 to 0006 (backup, rehearsal, migrate, restore)
+
+Migrations 0003–0006 are additive (new tables and columns; no data is dropped or rewritten). The development database `backend/birge.db` is still at **0002**; this procedure has been **rehearsed only on copies**, never on the original (see the QA report for the exact output). SQLite only; PostgreSQL is untested.
+
+**A. Rehearse on a copy (safe, repeatable).** The script opens the source read-only, makes a backup with SQLite's online-backup API, migrates a copy, runs `alembic check`, `integrity_check` and `foreign_key_check`, confirms no existing rows were lost, does a downgrade/upgrade round trip, proves a restore returns the old revision, and migrates a fresh database:
+```powershell
+backend\.venv\Scripts\python scripts\migration_rehearsal.py backend\birge.db $env:TEMP\birge-rehearsal
+```
+Do not continue unless it prints `ALL CHECKS PASSED`.
+
+**B. Real upgrade (only when you intend to).**
+1. Stop every process that uses the database (API, demo scripts, any `uvicorn`).
+2. Backup, from `backend\`:
+```powershell
+New-Item -ItemType Directory -Force ..\backups | Out-Null
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+.venv\Scripts\python -c "import sqlite3,sys; s=sqlite3.connect('birge.db'); d=sqlite3.connect(r'..\backups\birge-$stamp.db'); s.backup(d); d.close(); s.close()"
+Get-FileHash ..\backups\birge-$stamp.db -Algorithm SHA256
+```
+3. Verify the backup: `sqlite3`-free check with `.venv\Scripts\python -c "import sqlite3; print(sqlite3.connect(r'..\backups\birge-<stamp>.db').execute('pragma integrity_check').fetchall())"` must print `[('ok',)]`.
+4. Migrate: `.venv\Scripts\alembic current` (expect `0002`), then `.venv\Scripts\alembic upgrade head`, then `.venv\Scripts\alembic current` (expect `0006 (head)`) and `.venv\Scripts\alembic check`.
+5. Verify: `pragma integrity_check` and `pragma foreign_key_check` (empty), start the API, sign in, open a case. Keep the backup until you are satisfied.
+
+**C. Restore (if anything is wrong).** Stop the API, keep the failed file for diagnosis (`Rename-Item birge.db birge-failed-$stamp.db`), copy `..\backups\birge-<stamp>.db` to `birge.db`, run `alembic current` (expect `0002`) and start the previous release. Do not run `alembic downgrade` on production data unless you have tested it on a copy; restoring the backup is the supported rollback.

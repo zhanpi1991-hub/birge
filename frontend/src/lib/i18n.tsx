@@ -87,6 +87,21 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   setLocale(lang);
   useEffect(() => {
     document.documentElement.lang = lang;
+    // Next re-applies its static metadata title after hydration and on navigation, so set ours after that.
+    const apply = () => {
+      document.title = translate(lang, "app.title");
+    };
+    apply();
+    const timer = window.setTimeout(apply, 300);
+    const observer = new MutationObserver(() => {
+      if (document.title !== translate(lang, "app.title")) apply();
+    });
+    const titleEl = document.querySelector("title");
+    if (titleEl) observer.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [lang]);
 
   const value = useMemo<I18n>(() => ({ lang, setLang, t: (k, v) => translate(lang, k, v) }), [lang, setLang]);

@@ -37,6 +37,21 @@ class Settings(BaseSettings):
     seed_reference_date: str | None = None
 
 
+def production_config_errors(s: "Settings") -> list[str]:
+    """Why these settings must not run in production, in the order they are checked. Empty when they are acceptable.
+
+    Shared by the API start-up guard (app/main.py) and the first-admin bootstrap (app/bootstrap_admin.py).
+    """
+    errors: list[str] = []
+    if s.demo_mode:
+        errors.append("BIRGE_DEMO_MODE must not be enabled in production (it exposes one-click demo sign-in)")
+    if s.secret_key == DEV_SECRET or len(s.secret_key) < 32:
+        errors.append("BIRGE_SECRET_KEY must be set to a random value of at least 32 characters in production")
+    if not s.cookie_secure:
+        errors.append("BIRGE_COOKIE_SECURE must be true in production (serve the app over HTTPS)")
+    return errors
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

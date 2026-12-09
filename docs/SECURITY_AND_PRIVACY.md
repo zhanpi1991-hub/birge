@@ -22,12 +22,14 @@
 | Audit | Login/failed login, user/case/consent/plan/goal/activity/observation changes, reports, case views, **reading session observations**, **access denied**; details hold identifiers only | `test_audit_events_for_sensitive_operations` |
 | Secrets | `BIRGE_*` environment variables; `.env` git-ignored; production start refuses the development secret | `app/main.py` |
 
+- **First administrator** is created only by the one-time command `app.bootstrap_admin` (not an endpoint): production-only, PostgreSQL-only, schema-at-head, empty database, typed database-name confirmation, password entered twice without echo, one atomic transaction with the audit event `admin.bootstrap` (no secrets in it). It does not weaken sign-in, roles or throttling. Verified by automated tests on SQLite and local PostgreSQL; not on Supabase. See [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## Data minimization
 Pseudonymous case code and display name, age range only, no diagnoses, national IDs, addresses or medical records. The UI warns administrators not to enter them. Session observations are free text, so organizations must instruct staff accordingly.
 
 ## Known gaps (must be addressed before any real use)
 1. **No independent security review or penetration test.** Mission 02 was an internal code and behavior audit only.
-2. **Login throttling is in-process memory** (resets on restart, not shared between workers) and keyed by email + client IP. No MFA, no password-reset flow, only a 10-character minimum for admin-created passwords.
+2. **No password-reset flow** (also for the first admin created by the bootstrap): recovering a lost admin password needs direct database access until a guarded reset tool exists. **Login throttling is in-process memory** (resets on restart, not shared between workers) and keyed by email + client IP. No MFA, only a 10-character minimum for admin-created passwords.
 3. **Logout does not revoke a stolen token**: the JWT is stateless and valid until it expires (8 h) unless the user is deactivated or the password changes. No refresh tokens.
 4. **CSRF** relies on SameSite, JSON-only bodies and the Origin allow-list; there are no per-request CSRF tokens. If the app is served on a new origin, `BIRGE_CORS_ORIGINS` must include it or state-changing calls get 403.
 5. **No Content-Security-Policy** (Next.js inline scripts need a nonce-based policy that has not been built); no HSTS (set at the HTTPS reverse proxy).

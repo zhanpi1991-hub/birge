@@ -25,13 +25,30 @@ python -m venv .venv
 ```
 Then, from `frontend/`: `npm ci`, `npm run build`, `npm run start`.
 
-Create real users through the application's admin screens. **Do not run `app.seed` on a real deployment.** It refuses to run when `BIRGE_ENVIRONMENT=production` because it creates accounts with a published demo password; `--reset` additionally deletes all data and asks you to type `RESET`.
+**Do not run `app.seed` on a real deployment.** It refuses to run when `BIRGE_ENVIRONMENT=production` because it creates accounts with a published demo password; `--reset` additionally deletes all data and asks you to type `RESET`.
+
+## First administrator (one-time bootstrap)
+A fresh production database has no users, and the API cannot create an admin (`POST /users` creates only specialists and parents, and needs an admin to call it). Use the command-line tool `app.bootstrap_admin`. It is not an HTTP endpoint, and it never imports `app.main` or `app.seed`. Render Free has no shell, so run it from your own machine against the production database.
+
+1. Migrate first (`alembic upgrade head`). The tool never migrates and refuses unless the schema is exactly at the head.
+2. In a terminal, set the environment for this one command only (do not put the database password on the command line or in a file you commit): `BIRGE_ENVIRONMENT=production`, `BIRGE_SECRET_KEY` (32+ characters), `BIRGE_COOKIE_SECURE=true`, and `BIRGE_DATABASE_URL` (PostgreSQL only).
+3. Check without changing anything:
+   ```powershell
+   python -m app.bootstrap_admin --email you@example.org --full-name "Your Name" --organization-name "Your Organization" --confirm-database <database name> --dry-run
+   ```
+4. Run it without `--dry-run`. You are asked for the password twice (not shown; at least 12 characters). It cannot be given as an argument, an environment variable or standard input.
+5. Sign in with the new account and store the password in a password manager.
+
+It refuses, and writes nothing, unless: the environment is `production` with valid production settings (the same checks as the API start-up guard); the database is PostgreSQL with a name that does not look like a demo database; you typed the database name correctly; the schema is at the Alembic head; and the database is completely empty (no users, organizations, children or memberships, no admin, no demo accounts). It then creates one organization, one active admin and one admin membership, and the audit event `admin.bootstrap`, in a single transaction (PostgreSQL advisory lock, preconditions re-checked inside it). It creates no demo accounts or children. Output and the audit event never contain the password, its hash or the database password.
+
+**Recovery.** There is deliberately no way to run it twice. If you made a mistake (wrong e-mail or organization name), recreate the empty schema and migrate again (on a new, empty production database that loses nothing), then run the tool again. **There is no password-reset tool yet**: a lost admin password currently requires direct database access. A separate, guarded reset command is planned and is not part of this change. Not yet verified on Supabase (only a local PostgreSQL 16); re-test through the Supabase session pooler (port 5432) first.
 
 ## Migrations
 `alembic upgrade head` is the only supported way to change the schema. Revision 0002 adds a unique index allowing one active plan per case; it stops with a clear message if a case already has two active plans (set all but one to `on_hold` or `archived` and re-run). Back up the database before upgrading. Downgrade to `0001` was exercised on SQLite only.
 
 ## Pre-flight checklist
 - [ ] HTTPS in front of Next.js; API not reachable from outside.
+- [ ] First administrator created with `app.bootstrap_admin` (above); no demo accounts in the database.
 - [ ] `.env` present on the server only; secret generated for this environment.
 - [ ] `BIRGE_CORS_ORIGINS` contains the public origin.
 - [ ] A backup and restore procedure exists for the database (none is provided).

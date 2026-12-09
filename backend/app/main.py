@@ -6,20 +6,17 @@ from sqlalchemy.exc import DataError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import i18n
-from app.config import DEV_SECRET, get_settings
+from app.config import get_settings, production_config_errors
 from app.routers import activities, auth, child, children, demo, family, family_hub, insights, intelligence, plans, reports, users
 
 
 def create_app() -> FastAPI:
     s = get_settings()
     prod = s.environment == "production"
-    if prod and s.demo_mode:
-        raise RuntimeError("BIRGE_DEMO_MODE must not be enabled in production (it exposes one-click demo sign-in)")
     if prod:
-        if s.secret_key == DEV_SECRET or len(s.secret_key) < 32:
-            raise RuntimeError("BIRGE_SECRET_KEY must be set to a random value of at least 32 characters in production")
-        if not s.cookie_secure:
-            raise RuntimeError("BIRGE_COOKIE_SECURE must be true in production (serve the app over HTTPS)")
+        problems = production_config_errors(s)
+        if problems:
+            raise RuntimeError(problems[0])
     app = FastAPI(
         title="BIRGE API",
         version="0.1.0",

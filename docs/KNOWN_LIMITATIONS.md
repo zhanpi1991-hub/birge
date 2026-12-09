@@ -25,6 +25,9 @@ Authentication with session cookie; three roles enforced server-side; organizati
 ## Added in Mission 03 (see [ENGINEERING_SPRINT_REPORT.md](ENGINEERING_SPRINT_REPORT.md))
 Bounded identifiers and control-character rejection, proxy-aware login throttling, a database-level one-active-plan rule, audited observation reads, seed-script safeguards, production start-up validation, and a deployment guide. Remaining engineering gaps: list endpoints are not paginated and issue several queries per case (acceptable at demo scale, not measured beyond it); login throttling still resets on restart and is per process; the one-proxy-hop `X-Forwarded-For` assumption is unit-tested but was not observed end to end against a real Next.js proxy; field-level validation messages show API field names.
 
+## First-admin bootstrap
+`python -m app.bootstrap_admin` (see [DEPLOYMENT.md](DEPLOYMENT.md)) is single-use by design and needs an empty PostgreSQL database at the migration head. Not provided: password reset or admin recovery, MFA, a forced first password change. Not verified against Supabase, only a local PostgreSQL 16.
+
 ## Security limitations
 See [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md). Key points: no independent review; in-memory login throttling; stateless sessions cannot be individually revoked on logout; no CSRF tokens (SameSite + Origin check + JSON-only); no CSP/HSTS; no encryption at rest, backups, or tamper-evident audit; isolation enforced in application code, not by database policies. Free-text fields may contain whatever staff type.
 

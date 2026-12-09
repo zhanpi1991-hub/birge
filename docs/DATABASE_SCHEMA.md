@@ -21,6 +21,9 @@ All tables except pure link tables have `created_at`; most have `updated_at`.
 | `activity_feedback` | Parent/specialist feedback on an activity | index activity |
 | `session_observations` | Date, specialist, goal, activities performed, observations, follow-up | indexes plan, child |
 | `audit_events` | Actor, action, entity, child, JSON detail (identifiers only), timestamp | indexes action, (org, created_at) |
+| `insight_reviews` (0005) | Append-only specialist review of a calculated insight: key, period, server-computed evidence ids, interpretation, follow-up | index child |
+| `reports` (0006) | A report: selection, generated `snapshot`, specialist `edits`, frozen `family_content`, status draft/approved, `shared_with_family`, approver, timestamps | CHECK status; indexes organization, child |
+| `family_messages` (0006) | A parent's observation/feedback/question for the assigned specialists; `read_at` when a specialist marks it seen | CHECK kind; indexes child, parent |
 
 ## Relationships (summary)
 `organizations 1—* memberships *—1 users`; `organizations 1—* child_profiles`; `child_profiles 1—* case_assignments / parent_children / consent_records / support_plans`;

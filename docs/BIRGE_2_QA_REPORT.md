@@ -1,4 +1,4 @@
-# BIRGE 2.0 — QA report (Milestone 1: Child Space, Milo, localization, help-request inbox; Phase 4: Specialist Intelligence)
+# BIRGE 2.0 — QA report (Milestone 1: Child Space, Milo, localization, help-request inbox; Phase 4: Specialist Intelligence; Phases 5-6: Report Builder and Parent Hub)
 
 Status: **Milestone 1 verified for the scope below. BIRGE 2.0 is NOT release-ready** (see "Release blockers").
 All data is synthetic. Nothing has been deployed or pushed from this milestone.
@@ -97,3 +97,68 @@ tests: `intelligence.test.tsx` (charts, filters, inspect and review, read-only a
 * Report builder (Phase 5), Parent Hub and sharing notes with parents (Phase 6) are not built; approved notes are private.
 * Thresholds (3 observations, 3 entries/50%, 25 points, 5 entries, 21 days) are conservative defaults chosen without
   specialist input and should be reviewed with practitioners before relying on them.
+
+---
+
+# Phases 5 and 6: Report Builder and Parent Hub
+
+Rules, workflow and limits: `docs/ANALYTICS_AND_REPORTS.md`. Nothing here is pushed or deployed.
+
+## Automated results (final run)
+
+| Check | Result |
+|---|---|
+| Backend `pytest` (full suite) | **241 passed**, 0 failed (209 before, plus 32 new: 14 report API, 18 Parent Hub incl. the three-role flow and demo seed) |
+| Backend Ruff check / format on every changed or new Python file | clean / clean |
+| Frontend Vitest (full suite) | **73 passed** in 10 files (52 before, plus 21 new: 9 Parent Hub, 2 family report, 8 report builder, 2 report list); two existing navigation tests were updated because parents now land on the Family hub |
+| `tsc --noEmit`, ESLint, `next build` | clean, clean, compiles (`/family`, `/family/reports/[id]`, `/cases/[id]/reports`, `/cases/[id]/reports/[reportId]` built) |
+| Migration 0006 | fresh DB and a copy of the existing dev DB reach 0006; `alembic check` clean; downgrade to 0005 and back clean |
+| Original `backend/birge.db` | unchanged (SHA-256 identical); still at migration 0002 |
+
+## What the tests prove
+
+* **Reports come from records:** report numbers equal the Intelligence engine's for the same period; only reviewed insights
+  appear, with the specialist's own words; selection is limited to the chosen goals/evidence and foreign ids are refused (422);
+  an empty period lists missing evidence and invents nothing; a changed record makes a draft stale and blocks approval until refreshed.
+* **Drafts are private:** unreadable (404) by admin, other specialists and unassigned staff until approved; edits only by the
+  author and only on drafts; approved reports are immutable; withdrawn data-processing consent blocks authoring (409).
+* **The family version is an allow-list:** a marker planted in the interpretation, goal summaries, limitations note,
+  non-family follow-ups, observations and insight reviews never appears in the family payload; goals not approved for
+  parents are absent; the family content is frozen at approval.
+* **Parent boundaries:** a parent gets 404 for another family's hub, report, messages and consents; staff, admin and child
+  get 403 on family routes; parents get 403 on every staff report route; unauthenticated 401.
+* **Consent takes effect at once:** withdrawing portal consent empties the hub and report access on the next request and
+  re-granting restores it; withdrawing child-space consent locks the child out; messages need data-processing consent.
+* **Messages:** validated (kind, length, extra fields), capped (20/day), restricted to the child's own visible activities,
+  visible only to assigned specialists/admin, marked seen by specialists only, and kept out of analytics and reports.
+* **Audit:** create, read (staff and family), edit (field names only), refresh, approve, share, unshare, delete, print,
+  hub reads, message create/read/seen, consent changes. A marker test confirms no report or message text is in audit details.
+* **End to end:** a child completes a routine and asks for help; the specialist sees the request, reviews the case, creates,
+  approves and shares a report; the parent sees only the approved family version and no specialist-addressed help request.
+* **Frontend:** labels separate recorded/calculated/interpretation; family sentences offered only for parent-approved goals;
+  approval needs an explicit confirmation and is disabled for a stale draft; admins are read-only; the Parent Hub has
+  keyboard-operable tabs, explanations for all four permissions with a two-step withdraw, a paused message form without
+  consent, and Russian/Kazakh text for every hub key.
+
+## Browser verification (isolated demo, synthetic data)
+
+Parent: landed on the Family hub; overview, plan, activities, reports, permissions and messages tabs worked; the seeded
+report opened; Russian rendered with the draft-translation notice; no horizontal overflow at 375 px on any tab or on the
+report. Specialist: the draft opened with all nine sections and labels (no overflow at 375 px); a family summary was
+typed, saved, approved and shared through the UI; the parent then saw the second report; stopping sharing removed it on
+the next request (direct URL 404); another child's hub 404; staff report endpoint 403 for the parent. The numbers in the
+report (51 due, 44 completed, 7 not completed, 3 overdue) match the Intelligence page and the database.
+
+## Not tested / known limitations
+
+* No server-side PDF; printing was verified through the print stylesheet and the print button wiring, not on a printer.
+* Specialist report builder and Intelligence pages are **English only**; the Family hub is translated but the Russian and
+  Kazakh text is an **assistant-written draft with no native-speaker review**. Both remain release requirements together
+  with the adult-page localization already listed above.
+* Free text written by specialists is not screened for diagnoses or treatment advice (the form warns; generated text is clean).
+* Parent messages have no reply or notification; the family sees only "seen by the team".
+* Report evidence selection is fixed per draft; a correction after approval needs a new report.
+* Parent portal pages were not tested with a screen reader; keyboard tab navigation is tested.
+* Seeded report text and parent messages are in English although the hub is translated.
+* Pre-existing, unchanged: `alembic upgrade head` has not been run on the real `backend/birge.db` (needs a backup first);
+  pre-existing Ruff findings in older migrations; Phase-4 thresholds were chosen without specialist input.

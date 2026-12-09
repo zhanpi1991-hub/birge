@@ -376,3 +376,59 @@ class InsightReview(Base):
     reviewed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
     reviewed_by: Mapped[User] = relationship()
+
+
+REPORT_STATUSES = ("draft", "approved")
+MESSAGE_KINDS = ("observation", "feedback", "question")
+
+
+class Report(TimestampMixin, Base):
+    """A specialist's case report. A draft is private to its author; approval freezes it.
+
+    `snapshot` holds the generated facts and calculated metrics (with evidence references), `edits` holds the
+    specialist's own text. On approval `family_content` is computed once and frozen: it is the only thing a parent can
+    ever read, so later record changes or edits cannot widen what the family sees.
+    """
+
+    __tablename__ = "reports"
+    __table_args__ = (CheckConstraint(_in("status", REPORT_STATUSES), name="ck_report_status"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    period_from: Mapped[date] = mapped_column(Date, nullable=False)
+    period_to: Mapped[date] = mapped_column(Date, nullable=False)
+    evidence_days: Mapped[int] = mapped_column(Integer, default=21, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="draft", nullable=False)
+    selection: Mapped[dict] = mapped_column(JSON, nullable=False)
+    snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    edits: Mapped[dict] = mapped_column(JSON, nullable=False)
+    family_content: Mapped[dict | None] = mapped_column(JSON)
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    shared_with_family: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    shared_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
+    approved_by: Mapped[User | None] = relationship(foreign_keys=[approved_by_id])
+
+
+class FamilyMessage(Base):
+    """An observation, feedback or question a parent sends to the child's assigned specialists.
+
+    Kept apart from the clinical record and excluded from analytics and reports.
+    """
+
+    __tablename__ = "family_messages"
+    __table_args__ = (CheckConstraint(_in("kind", MESSAGE_KINDS), name="ck_family_message_kind"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    parent_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    activity_id: Mapped[int | None] = mapped_column(ForeignKey("activities.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    read_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    parent: Mapped[User] = relationship(foreign_keys=[parent_id])
+    activity: Mapped[Activity | None] = relationship()

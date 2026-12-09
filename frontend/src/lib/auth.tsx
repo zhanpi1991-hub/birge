@@ -61,5 +61,5 @@ export function useAuth(): AuthState {
 }
 
 export function homeFor(role: Me["role"]): string {
-  return role === "child" ? "/child" : role === "parent" ? "/cases" : "/dashboard";
+  return role === "child" ? "/child" : role === "parent" ? "/family" : "/dashboard";
 }

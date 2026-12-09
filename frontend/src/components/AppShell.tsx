@@ -26,6 +26,7 @@ const NAV: Record<Role, { href: string; label: Key }[]> = {
     { href: "/help", label: "nav.help" },
   ],
   parent: [
+    { href: "/family", label: "nav.parentHub" },
     { href: "/cases", label: "nav.myChild" },
     { href: "/activities", label: "nav.activities" },
     { href: "/help", label: "nav.help" },

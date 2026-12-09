@@ -18,3 +18,6 @@ filterwarnings = ["ignore::DeprecationWarning"]
 "app/analytics.py" = ["E501"]  # narrative insight text
 "app/ai_service.py" = ["E501"]
 "app/routers/intelligence.py" = ["E501"]
+"app/routers/reports.py" = ["E501"]
+"app/routers/family_hub.py" = ["E501"]
+"app/reports.py" = ["E501"]  # narrative report text

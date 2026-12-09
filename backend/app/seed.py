@@ -582,4 +582,5 @@ if __name__ == "__main__":
         from app import seed_v2
 
         seed_v2.run(session)
+        seed_v2.run_reports_demo(session)
     print("Seeded synthetic demo data. Demo password for all accounts:", DEMO_PASSWORD)

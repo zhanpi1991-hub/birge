@@ -1,8 +1,7 @@
 # Analytics and reports — Specialist Intelligence (BIRGE 2.0, Phase 4)
 
-This document describes what the Specialist Intelligence page calculates, how, and what it deliberately does **not** do.
-Report building (Phase 5) and the Parent Hub (Phase 6) are not implemented yet; the draft/approval mechanism described
-here is what they will build on.
+This document describes what the Specialist Intelligence page calculates, how, and what it deliberately does **not** do,
+and (from "Report builder" below) how case reports are generated, approved and shared with families.
 
 ## Principles
 
@@ -106,3 +105,128 @@ a name for which no adapter exists, BIRGE says so and falls back to rule-based d
 * Reviewed insights are matched by a key (type and subject), so a review carries over to later periods and is flagged
   when the evidence differs, rather than being tied to one date range.
 * Charts were checked with a screen-reader-oriented structure (roles, labels, tables) but not tested with a screen reader.
+
+
+---
+
+# Report builder (Phase 5)
+
+Reports are built **from the same records and the same rules** as the Intelligence page (`backend/app/reports.py` reuses
+`analytics.py`), so a number in a report always equals the number on the dashboard for the same period.
+
+## Three kinds of content, always labelled
+
+| Label | Meaning | Examples |
+|---|---|---|
+| **Recorded fact** | Exactly as a person entered it | observation text, milestone entries, goal status, baseline, target |
+| **Calculated** | Produced by a fixed rule from those records | due/completed counts, completion rate, evidence counts, missing-evidence findings |
+| **Specialist interpretation** | Written by the specialist, never generated | overall interpretation, goal progress summaries, insight reviews, limitations note, follow-up actions, the family summary |
+
+Nothing in a report is AI-generated, and the interface says so. The Phase 4 draft helper can still be used to prepare
+wording, but a report contains only what the specialist typed or approved.
+
+## Content
+
+Activity statistics, goals with baseline/target/status and per-goal evidence counts, selected observations and milestone
+entries, **reviewed** insights only (with the specialist's interpretation; unreviewed ones are only counted), a
+**Missing evidence** section (no observations, goals without recent records, goals without a baseline or target, no
+activities due, plus the data-gap rules), fixed limitations, the specialist's interpretation and follow-up actions, and a
+family version. A missing item is listed as missing; there is no filler text. A goal without a family sentence shows "no
+summary written yet" to parents rather than a generated one.
+
+Follow-up actions are free text written by the specialist; the form says they are about recording, review and
+communication and must not contain diagnoses or treatment. The system cannot verify that, so it is a specialist
+responsibility (see limitations).
+
+## Workflow and states
+
+1. **Create a draft** (`POST /children/{id}/reports`): choose the period, goals, observations/milestones and reviewed
+   insights. Every id is checked against this child's own records (another child's id is refused with 422). Choices left
+   untouched follow new records on refresh; explicit choices are kept.
+2. **Edit** (`PATCH /reports/{id}`): the specialist's own text only. The generated facts and metrics cannot be edited.
+3. **Refresh** (`POST /reports/{id}/refresh`): re-reads the records, keeps the specialist's text. A draft whose records
+   changed since generation is flagged **stale** (fingerprint of the generated content) and **cannot be approved** until
+   refreshed and reviewed again.
+4. **Approve** (`POST /reports/{id}/approve`, explicit `confirm`): freezes the report. At approval the **family content**
+   is computed once from an allow-list and stored; it never changes afterwards. Sharing needs a non-empty family summary.
+5. **Share / stop sharing** (`POST /reports/{id}/sharing`): a separate, reversible decision. Stopping takes effect on the
+   parent's next request.
+6. **Print / save as PDF**: the browser's print dialog with a print layout (controls hidden, text shown as plain text,
+   a "DRAFT — not approved" line on drafts). A server-side PDF generator was not added (no new dependency); printing is
+   logged with `POST /reports/{id}/print-log`.
+
+## Who can do what
+
+| | Author (assigned specialist) | Other assigned specialist | Admin (same org) | Parent | Child | Other org / unassigned |
+|---|---|---|---|---|---|---|
+| Create, edit, refresh, approve, delete draft | yes (needs data-processing consent) | no | no | no | no | no |
+| Read a **draft** | yes | 404 | 404 | 403 | 403 | 404 |
+| Read an **approved** report | yes | yes | yes (read-only) | 403 (family endpoint only) | 403 | 404 |
+| Share / stop sharing | yes (needs consent) | yes (needs consent) | 403 | 403 | 403 | 404 |
+
+Withdrawn data-processing consent stops authoring and sharing at once (409). Closed cases are read-only.
+
+## Audit
+
+`report.create`, `report.read` (also for a parent, with `audience: family`), `report.edit` (field **names** only),
+`report.refresh`, `report.approve` (whether it was shared), `report.share`, `report.unshare`, `report.delete`,
+`report.print`, `access.denied`. Report text is never written to the audit log.
+
+## What the family can see (`family_content`)
+
+Only: title, period, approval date and approver, the family summary, the activity count (due/completed/rate) over
+activities tied to goals **approved for parents** (or to no goal), the goals approved for parents with their status,
+linked-activity counts and the family sentence, follow-ups the specialist ticked "Family can see", and fixed limitation
+statements. Never: observations, insights, interpretations, internal goal summaries, the limitations note, goals not
+approved for parents, parent messages, other families' data. A test plants a marker in every internal field and asserts
+it is absent from the family payload.
+
+---
+
+# Parent Hub (Phase 6)
+
+`backend/app/routers/family_hub.py`. Every route is parent-only and goes through the same portal-consent gate as the rest
+of the product, evaluated on **every request**, so withdrawing consent closes the hub immediately.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /family/children` | The parent's own linked children with their four consents and recent consent history. Works even when portal consent is withdrawn, so it can be switched back on. |
+| `GET /family/children/{id}/hub` | Approved plan, goals approved for parents (with linked-activity progress), activities and completion history, 28-day counts, shared reports, help requests addressed to parents, the parent's own messages, specialist names, `last_updated`. Audited as `family.hub.read`. |
+| `GET /family/children/{id}/reports/{rid}` | A report's frozen family content. 404 unless approved **and** shared. |
+| `POST /family/children/{id}/messages` | An observation, feedback or question for the assigned specialists (max 2,000 characters, optional activity). Needs portal and data-processing consent; 20 per day per child. Audited without the text. |
+| `POST /children/{id}/consents` (existing) | Grant or withdraw one of the four permissions; each change is a new audited record. |
+
+Staff side: `GET /children/{id}/family-messages` (assigned specialists and the organization's admin; audited
+`family.message.read`) and `POST …/family-messages/{mid}/read` (assigned specialist; audited `family.message.seen`).
+Messages are not part of observations, analytics or reports, and never change a plan.
+
+`last_updated` is the most recent change among the plan, the goals and activities the parent can see, shared reports and
+help requests. Parent **feedback on activities**, specialist notes (`ReportNote`) and milestone note text are not shown
+in the hub.
+
+## Consent explanations
+
+The Permissions tab states, per permission, what it enables and what happens if it is withdrawn (data processing, family
+access to the hub, child space, Milo). Effects are real and tested: withdrawing child-space consent locks the child out
+on the next request; withdrawing portal consent empties the hub; withdrawing data-processing consent stops specialist
+writes, reports and parent messages.
+
+## Localization
+
+The Parent Hub and the family report view are fully available in English, Russian and Kazakh (about 100 keys in
+`frontend/src/locales`). The Russian and Kazakh text is a **draft by the assistant and has not been reviewed by a native
+speaker**; the hub shows a notice in those languages and a test fails if any hub key is left untranslated. The specialist
+report builder is English only, like the other specialist pages. Text written by specialists appears in whatever
+language they wrote it.
+
+## Known limitations (Phases 5 and 6)
+
+* No server-side PDF. Printing relies on the browser; layout was checked in the print stylesheet, not on a physical printer.
+* Free text (follow-ups, summaries, interpretation) is not screened for diagnoses or treatment advice; the form warns, and
+  reviewing is the specialist's responsibility. The generated parts contain no such wording (tested).
+* The report's selection of evidence is fixed at creation; to change it, create a new draft.
+* Approved reports cannot be amended; a correction means a new report (and stopping sharing the old one).
+* A report's family numbers count activities, not outcomes; they are labelled as such, but a parent may still read them as progress.
+* Parent messages have no reply channel and no notification; specialists see them on the case page.
+* Admins can read approved reports and parent messages for their organization (audited).
+* The hub shows names of assigned specialists to parents.

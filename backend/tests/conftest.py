@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from app.db import Base, get_db, make_engine
@@ -115,3 +116,22 @@ def login(make_client):
         return c
 
     return _login
+
+
+@pytest.fixture()
+def stranger(db, make_client):
+    """A specialist in the same organization with NO case assignments."""
+    from app.models import Membership, User
+    from app.security import hash_password
+
+    org = db.scalar(
+        select(Membership.organization_id).join(User, User.id == Membership.user_id).where(User.email == "aigerim@birge.demo")
+    )
+    u = User(email="stranger@birge.demo", full_name="Unassigned Specialist", password_hash=hash_password("Stranger-Pass-2026"))
+    db.add(u)
+    db.flush()
+    db.add(Membership(user_id=u.id, organization_id=org, role="specialist"))
+    db.commit()
+    c = make_client()
+    assert c.post("/api/auth/login", json={"email": u.email, "password": "Stranger-Pass-2026"}).status_code == 200
+    return c

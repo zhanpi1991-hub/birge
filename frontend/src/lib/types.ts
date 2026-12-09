@@ -408,3 +408,156 @@ export interface Draft {
   period: { from: string; to: string };
   evidence: EvidenceItem[];
 }
+
+// ---- Report builder and Parent Hub (Phase 5 and 6)
+export type ConsentKind = "data_processing" | "parent_portal_access" | "child_space_access" | "ai_companion";
+export type ConsentState = "granted" | "withdrawn" | "pending";
+
+export interface FamilyChild {
+  id: number;
+  display_name: string;
+  age_range: string | null;
+  consents: Record<ConsentKind, ConsentState>;
+  consent_history: { type: ConsentKind; status: ConsentState; at: string }[];
+}
+export interface FamilyMessage {
+  id: number;
+  kind: "observation" | "feedback" | "question";
+  content: string;
+  activity_title: string | null;
+  created_at: string;
+  seen_by_team: boolean;
+}
+export interface FamilyHub {
+  child: { id: number; display_name: string; age_range: string | null };
+  specialists: string[];
+  last_updated: string | null;
+  plan: { title: string; description: string | null; status: string; review_date: string | null } | null;
+  goals: {
+    id: number;
+    title: string;
+    description: string | null;
+    expected_outcome: string | null;
+    status: string;
+    review_date: string | null;
+    activities_total: number;
+    activities_completed: number;
+  }[];
+  activities: { id: number; title: string; goal_title: string | null; due_date: string | null; status: string; completed_at: string | null }[];
+  completion_history: { id: number; title: string; completed_at: string | null }[];
+  activity_summary: { due_28: number; completed_28: number; overdue: number };
+  reports: { id: number; title: string; period: { from: string; to: string }; approved_at: string; approved_by: string | null }[];
+  help_requests: HelpRequestItem[];
+  messages: FamilyMessage[];
+  data_processing_granted: boolean;
+}
+export interface FamilyReport {
+  id: number;
+  shared_at: string | null;
+  title: string;
+  period: { from: string; to: string };
+  approved_at: string;
+  approved_by: string | null;
+  summary: string | null;
+  activity: { due: number; completed: number; completion_rate: number | null };
+  goals: { id: number; title: string; status: string; activities_due: number; activities_completed: number; summary: string | null }[];
+  follow_ups: { text: string; due: string | null }[];
+  limitations: string[];
+}
+
+export interface ReportMeta {
+  id: number;
+  child_id: number;
+  title: string;
+  status: "draft" | "approved";
+  period: { from: string; to: string };
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  shared_with_family: boolean;
+  shared_at: string | null;
+}
+export interface ReportEvidence {
+  kind: string;
+  id: number;
+  ref: string;
+  date: string | null;
+  label: string;
+}
+export interface ReportSnapshot {
+  generated_at: string;
+  period: { from: string; to: string; days: number };
+  evidence_days: number;
+  fingerprint: string;
+  activity: {
+    basis: "calculated";
+    completion: CompletionMetrics;
+    overdue_count: number;
+    overdue_as_of: string;
+    incomplete_in_period: ReportEvidence[];
+    comparison: Intelligence["comparison"];
+  };
+  goals: {
+    id: number;
+    title: string;
+    status: string;
+    baseline: string | null;
+    target: string | null;
+    review_date: string | null;
+    review_reason: string | null;
+    recent_evidence: number;
+    last_evidence: string | null;
+    activities_due: number;
+    activities_completed: number;
+  }[];
+  observations: { id: number; ref: string; date: string; goal_id: number | null; text: string; follow_up: string | null }[];
+  milestones: { id: number; ref: string; date: string; goal_id: number; status: string; note: string }[];
+  insights: {
+    key: string;
+    type: string;
+    title: string;
+    summary: string;
+    caveat: string;
+    evidence: ReportEvidence[];
+    review: {
+      reviewed_by: string;
+      reviewed_at: string;
+      interpretation: string | null;
+      follow_up: string | null;
+      follow_up_due: string | null;
+      follow_up_done: boolean;
+      changed_since_review: boolean;
+    };
+  }[];
+  unreviewed_insight_count: number;
+  missing: { code: string; title: string; summary: string; evidence: ReportEvidence[] }[];
+  limitations: { code: string; text: string }[];
+}
+export interface ReportEdits {
+  interpretation: string | null;
+  limitations_note: string | null;
+  family_summary: string | null;
+  goal_texts: Record<string, { specialist?: string | null; family?: string | null }>;
+  follow_ups: { text: string; due?: string | null; family_visible: boolean }[];
+}
+export interface ReportDetail extends ReportMeta {
+  child: { id: number; case_code: string; display_name: string };
+  evidence_days: number;
+  selection: { goal_ids: number[]; observation_ids: number[]; milestone_ids: number[]; insight_keys: string[] };
+  snapshot: ReportSnapshot;
+  edits: ReportEdits;
+  family_preview: Omit<FamilyReport, "id" | "shared_at">;
+  can_edit: boolean;
+  stale: boolean;
+}
+export interface StaffFamilyMessage {
+  id: number;
+  kind: FamilyMessage["kind"];
+  content: string;
+  from: string;
+  activity_title: string | null;
+  created_at: string;
+  read_at: string | null;
+}

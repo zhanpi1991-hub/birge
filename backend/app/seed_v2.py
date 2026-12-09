@@ -438,3 +438,134 @@ def run(db: Session, ref: date | None = None) -> None:
     task(plg, gg, "morning", d(0), p3, s1)
     task(plg, gg, "bag", d(1), p3, s1)
     db.commit()
+
+
+def run_reports_demo(db: Session, ref: date | None = None) -> None:
+    """Demo-only extras for Phase 5/6: one approved report shared with the family, one private draft, one reviewed
+    insight and two parent messages on BRG-0001. Separate from ``run`` so the tests start from the plain dataset."""
+    from app.seed import reference_date
+
+    T = ref or reference_date()
+    child = db.scalar(select(ChildProfile).where(ChildProfile.case_code == "BRG-0001"))
+    spec = db.scalar(select(User).where(User.email == "aigerim@birge.demo"))
+    parent = db.scalar(select(User).where(User.email == "madina@birge.demo"))
+    from app import analytics as an
+    from app import reports as rp
+    from app.db import utcnow
+    from app.models import FamilyMessage, InsightReview, Report
+    from app.routers.intelligence import Records, _insights, _latest_reviews
+
+    per = an.make_period(T - timedelta(days=27), T, T)
+    rec = Records(db, child)
+    first = next(iter(_insights(rec, per, 21)), None)
+    if first:
+        db.add(
+            InsightReview(
+                child_id=child.id,
+                insight_key=first["key"],
+                insight_type=first["type"],
+                period_from=per.start,
+                period_to=per.end,
+                evidence_ids=sorted(e["ref"] for e in first["evidence"]),
+                interpretation="Synthetic: this matches the visual schedule introduced earlier this term.",
+                follow_up="Ask the family how the schedule is used at home.",
+                follow_up_due=T + timedelta(days=14),
+                reviewed_by_id=spec.id,
+            )
+        )
+        db.flush()
+    insights = _insights(rec, per, 21)
+    reviews = _latest_reviews(db, child.id)
+    sel = rp.default_selection(rec, per)
+    sel["insight_keys"] = sorted(i["key"] for i in insights if i["key"] in reviews)
+    sel["auto"] = {"observation_ids": True, "milestone_ids": True, "insight_keys": True}
+    snap = rp.build_snapshot(
+        rec=rec,
+        per=per,
+        evidence_days=21,
+        selection=sel,
+        insights=insights,
+        reviews=reviews,
+        today=T,
+        visible_goals=rp.family_goal_ids(db, child),
+        generated_at=utcnow(),
+    )
+    shared_goals = [g["id"] for g in snap["goals"] if g["id"] in snap["family_stats"]["goal_ids"]]
+    edits = {
+        "interpretation": "Synthetic interpretation (internal): recorded routines are being completed consistently; the schedule goal has regular evidence.",
+        "limitations_note": None,
+        "family_summary": "Thank you for the notes you sent from home. Over this period the morning and evening routines were recorded as completed on most days. We will review the plan together at the next meeting.",
+        "goal_texts": {
+            str(gid): {
+                "specialist": "Synthetic internal summary.",
+                "family": "We are practising this goal in sessions and with the daily routine.",
+            }
+            for gid in shared_goals[:2]
+        },
+        "follow_ups": [
+            {"text": "Plan review meeting with the family", "due": (T + timedelta(days=14)).isoformat(), "family_visible": True},
+            {"text": "Re-read the schedule observations before the review", "due": None, "family_visible": False},
+        ],
+    }
+    now = utcnow()
+    title = f"Term support report {per.start.isoformat()} – {per.end.isoformat()}"
+    db.add(
+        Report(
+            organization_id=child.organization_id,
+            child_id=child.id,
+            title=title,
+            period_from=per.start,
+            period_to=per.end,
+            evidence_days=21,
+            status="approved",
+            selection=sel,
+            snapshot=snap,
+            edits=edits,
+            family_content=rp.build_family_content(
+                snapshot=snap, edits=edits, title=title, approved_at=now, approved_by=spec.full_name
+            ),
+            created_by_id=spec.id,
+            approved_by_id=spec.id,
+            approved_at=now,
+            shared_with_family=True,
+            shared_at=now,
+        )
+    )
+    empty = {"interpretation": None, "limitations_note": None, "family_summary": None, "goal_texts": {}, "follow_ups": []}
+    db.add(
+        Report(
+            organization_id=child.organization_id,
+            child_id=child.id,
+            title="Working draft (private)",
+            period_from=per.start,
+            period_to=per.end,
+            evidence_days=21,
+            status="draft",
+            selection=sel,
+            snapshot=snap,
+            edits=empty,
+            created_by_id=spec.id,
+        )
+    )
+    created = datetime(*(T - timedelta(days=4)).timetuple()[:3], 12, 0, tzinfo=UTC)
+    db.add(
+        FamilyMessage(
+            child_id=child.id,
+            parent_id=parent.id,
+            kind="observation",
+            content="Synthetic: at the shop he pointed to the picture card to ask for help, without being reminded.",
+            created_at=created,
+            read_at=created + timedelta(days=1),
+            read_by_id=spec.id,
+        )
+    )
+    db.add(
+        FamilyMessage(
+            child_id=child.id,
+            parent_id=parent.id,
+            kind="question",
+            content="Synthetic: should we keep the picture schedule at breakfast during the holidays?",
+            created_at=utcnow() - timedelta(hours=3),
+        )
+    )
+    db.commit()

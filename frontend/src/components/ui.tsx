@@ -395,15 +395,17 @@ export function Tabs({
   tabs,
   active,
   onChange,
+  label = "Case sections",
 }: {
   tabs: { id: string; label: string }[];
   active: string;
   onChange: (id: string) => void;
+  label?: string;
 }) {
   return (
     <div
       role="tablist"
-      aria-label="Case sections"
+      aria-label={label}
       className="no-print mb-5 flex gap-1 overflow-x-auto border-b border-line"
       onKeyDown={(e) => {
         const i = tabs.findIndex((t) => t.id === active);

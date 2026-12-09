@@ -24,7 +24,7 @@ describe("login", () => {
     await user.type(await screen.findByLabelText("Email"), "madina@birge.demo");
     await user.type(screen.getByLabelText("Password"), "BirgeDemo2026!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cases"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/family"));
     const login = calls.find((c) => c.path === "/auth/login")!;
     expect(login.method).toBe("POST");
     expect(login.body).toEqual({ email: "madina@birge.demo", password: "BirgeDemo2026!" });
@@ -74,7 +74,7 @@ describe("navigation and role-specific interface", () => {
     expect(await links("specialist")).toEqual([["Dashboard", "/dashboard"], ["My cases", "/cases"], ["Activities", "/activities"], ["Help requests", "/help"]]);
   });
   it("parent sees only their child and activities", async () => {
-    expect(await links("parent")).toEqual([["My child", "/cases"], ["Activities", "/activities"], ["Help requests", "/help"]]);
+    expect(await links("parent")).toEqual([["Family hub", "/family"], ["My child", "/cases"], ["Activities", "/activities"], ["Help requests", "/help"]]);
   });
 
   it("marks the current page and redirects unauthenticated visitors to login", async () => {

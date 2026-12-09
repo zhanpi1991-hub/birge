@@ -59,3 +59,14 @@ $env:BIRGE_API_URL = "http://127.0.0.1:8001"; npm run build; npm run start -- -p
 - **BRG-0003** — draft plan; parent portal consent pending.
 - **BRG-0004** — intake only; no parent, no data-processing consent yet.
 - **BRG-0005** — paused case with an on-hold plan; shares parent Timur with BRG-0002.
+
+
+## BIRGE 2.0: the connected journey (about 6 minutes)
+Data for this walkthrough is created by `demo-reset.ps1` (synthetic; BRG-0001 only).
+1. **Child** (`child.a@birge.demo`, demo switcher "Child"): complete a routine, then use "Ask a grown-up" and choose a person. No free text is sent.
+2. **Specialist** (`aigerim@birge.demo`): *Help requests* shows the request (acknowledge it). Open BRG-0001 → **Intelligence**: counts, trend, insights with their records; inspect an insight and mark it reviewed with your own interpretation (nothing else changes). The case *Overview* also lists **Messages from the family**.
+3. Case → **Reports**: the seeded *Working draft (private)* is visible only to its author; the administrator does not see it. Open it, read the labels (Recorded fact / Calculated / Specialist interpretation) and the *Missing evidence* section, write a family summary and a sentence for an approved goal, tick the follow-up as family-visible, then **Review and approve** (confirm, and choose whether to share). Try *Print / save as PDF*.
+4. **Parent** (`madina@birge.demo`, lands on the **Family hub**): overview, support plan (approved goals only), activities and completion history, **Reports** (only approved and shared ones: open the seeded one), help requests with status, **Permissions** (read what each does, withdraw one, see its effect), and **Message the team**.
+5. Back as the specialist: *Stop sharing* on a report; the parent can no longer open it on the next request. Withdraw *Family access* as the parent: the hub shows nothing until it is switched back on.
+6. Switch the language to Russian or Kazakh as the parent: the Family hub is translated (draft translations, flagged on screen).
+Isolation: `madina@birge.demo` gets 404 for any other child's hub or report, and 403 on every staff report endpoint.

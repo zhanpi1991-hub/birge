@@ -37,7 +37,7 @@ export const ru: Record<Key, string> = {
   "child.nav": "Пространство ребёнка",
   "child.navDay": "Мой день",
   "child.navMilo": "Мило",
-  "child.navStars": "Мои звёзды",
+  "child.navStars": "Звёзды",
   "child.hi": "Привет, {name}!",
   "child.today": "Мой день",
   "child.nothing": "Сейчас ничего не запланировано. Молодец!",

@@ -46,7 +46,7 @@ export function ChildShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-4 pb-32 pt-2">
+      <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-4 pb-44 pt-2">
         {children}
       </main>
       <div className="no-print fixed inset-x-0 bottom-0 border-t border-line bg-white/95 backdrop-blur">

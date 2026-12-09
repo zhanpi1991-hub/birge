@@ -9,6 +9,7 @@ if (-not (Test-Path (Join-Path $backend "demo.db"))) { & (Join-Path $PSScriptRoo
 
 $env:BIRGE_DATABASE_URL = "sqlite:///./demo.db"
 $env:BIRGE_CORS_ORIGINS = "http://localhost:3001,http://127.0.0.1:3001"
+$env:BIRGE_DEMO_MODE = "true"   # enables the synthetic role switcher (never allowed in production)
 Start-Process -FilePath (Join-Path $backend ".venv\Scripts\python.exe") `
   -ArgumentList "-m","uvicorn","app.main:app","--port","8001" `
   -WorkingDirectory $backend -WindowStyle Hidden `

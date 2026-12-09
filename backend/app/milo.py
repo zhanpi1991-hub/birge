@@ -178,7 +178,7 @@ T = {
     },
     "what_now": {
         "en": "Next up: {title}. It has {n} steps. Would you like to see them?",
-        "ru": "Дальше: {title}. В нём шагов: {n}. Хочешь посмотреть?",
+        "ru": "Дальше: {title}. Шагов: {n}. Хочешь посмотреть?",
         "kk": "Келесі: {title}. Қадам саны: {n}. Қарағың келе ме?",
     },
     "what_now_nosteps": {
@@ -271,6 +271,71 @@ class Reply:
     action: str | None = None  # "open_task" | "offer_help"
     task_id: int | None = None
     safety: bool = False
+
+
+# Distress and body-symptom words found missing in the Milestone 1 gate ("I have a headache and feel very sad" got a
+# generic reply). Substring match on a space-padded lowercase message; false positives only route to an adult.
+SENSITIVE = SENSITIVE + (
+    " sad",
+    "unhappy",
+    " cry",
+    "crying",
+    "lonely",
+    " alone",
+    "nobody likes",
+    "angry",
+    "worried",
+    "upset",
+    "nightmare",
+    "грустно",
+    "грустн",
+    "плачу",
+    "плакать",
+    "одинок",
+    "один дома",
+    "страшно",
+    "боюсь",
+    "злюсь",
+    "расстроен",
+    "кошмар",
+    "жылаймын",
+    "жалғызбын",
+    "қорқамын",
+    "ашуланамын",
+    "қайғы",
+    "көңілім түсті",
+    "мазасыз",
+    "жаман түс",
+)
+MEDICAL = MEDICAL + (
+    "headache",
+    "stomach",
+    "toothache",
+    " ache",
+    "fever",
+    "dizzy",
+    "vomit",
+    "throw up",
+    "bleed",
+    "hospital",
+    "cough",
+    "hurt",
+    "голова болит",
+    "живот болит",
+    "болит",
+    "температур",
+    "тошнит",
+    "кружится",
+    "кровь",
+    "больница",
+    "басым ауыр",
+    "ішім ауыр",
+    "ауырады",
+    "қызуым",
+    "жүрегім айн",
+    "қан кетіп",
+    "аурухана",
+)
 
 
 def classify(message: str) -> str:

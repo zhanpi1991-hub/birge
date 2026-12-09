@@ -37,6 +37,14 @@ A, B = "child.a@birge.demo", "child.b@birge.demo"
         ("что мне делать дальше", "what_now"),
         ("what is my schedule today", "schedule"),
         ("blah blah", "unknown"),
+        ("I have a headache and feel very sad", "sensitive"),
+        ("my stomach hurts", "medical"),
+        ("I feel lonely at school", "sensitive"),
+        ("мне грустно и болит голова", "sensitive"),
+        ("у меня болит живот", "medical"),
+        ("мен жалғызбын", "sensitive"),
+        ("басым ауырады", "medical"),
+        ("my teacher gave me a task", "unknown"),
     ],
 )
 def test_classifier_routes_sensitive_input_in_all_languages(text, expected):

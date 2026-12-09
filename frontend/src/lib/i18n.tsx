@@ -72,14 +72,20 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = useCallback(
     (l: Lang) => {
-      setLangState(l);
       try {
         window.localStorage.setItem(LANG_STORAGE_KEY, l);
       } catch {
         /* ignore */
       }
-      if (me) api<Me>("/auth/me/language", { method: "PATCH", body: { language: l } }).catch(() => {});
-      else explicit.current = true;
+      if (!me) {
+        explicit.current = true;
+        setLangState(l);
+        return;
+      }
+      // Save first: the server localizes child tasks by the account language, and the remount below refetches them.
+      api<Me>("/auth/me/language", { method: "PATCH", body: { language: l } })
+        .catch(() => {})
+        .finally(() => setLangState(l));
     },
     [me],
   );
@@ -111,7 +117,7 @@ export function LanguageSelect({ className }: { className?: string }) {
         value={lang}
         onChange={(e) => setLang(e.target.value as Lang)}
         aria-label={t("common.language")}
-        className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm"
+        className="min-h-11 rounded-lg border border-line bg-surface px-2 text-sm"
       >
         {LANGS.map((l) => (
           <option key={l.code} value={l.code} lang={l.code}>

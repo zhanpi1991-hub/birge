@@ -1,27 +1,21 @@
 "use client";
 
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { en, type Key } from "@/locales/en";
-import { kk } from "@/locales/kk";
-import { ru } from "@/locales/ru";
+import type { Key } from "@/locales/en";
 import { LANG_STORAGE_KEY, api } from "./api";
 import { useAuth } from "./auth";
 import { setLocale } from "./format";
+import { translate } from "./translate";
 import type { Lang, Me } from "./types";
+
+export { translate };
 
 export const LANGS: { code: Lang; label: string }[] = [
   { code: "en", label: "English" },
   { code: "ru", label: "Русский" },
   { code: "kk", label: "Қазақша" },
 ];
-const DICTS: Record<Lang, Record<Key, string>> = { en, ru, kk };
-
 export type TFn = (key: Key, vars?: Record<string, string | number>) => string;
-
-export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>): string {
-  const raw = DICTS[lang]?.[key] ?? en[key] ?? key;
-  return vars ? raw.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`)) : raw;
-}
 
 interface I18n {
   lang: Lang;

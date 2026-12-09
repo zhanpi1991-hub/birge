@@ -5,15 +5,10 @@ import { RoleGate } from "@/components/AppShell";
 import { AsyncBoundary, Badge, Card, EmptyState, PageHeader, StatTile, useAsync } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
+import { en, type Key } from "@/locales/en";
 import { fmtDate, fmtDateTime, pct } from "@/lib/format";
 import type { Dashboard } from "@/lib/types";
-
-const TYPE_LABEL: Record<string, string> = {
-  milestone: "Milestone",
-  activity_completed: "Activity",
-  feedback: "Feedback",
-  observation: "Observation",
-};
 
 export default function DashboardPage() {
   return (
@@ -25,29 +20,30 @@ export default function DashboardPage() {
 
 function DashboardInner() {
   const { me } = useAuth();
+  const { t } = useI18n();
   const { data, error, loading, reload } = useAsync(() => api<Dashboard>("/dashboard"), []);
   const org = data?.scope === "organization";
   return (
     <>
       <PageHeader
-        title={org ? "Organization overview" : "My caseload"}
-        subtitle={data ? `Calculated from live records as of ${fmtDate(data.as_of)}.` : undefined}
+        title={org ? t("dash.titleOrg") : t("dash.titleMine")}
+        subtitle={data ? t("dash.asOf", { date: fmtDate(data.as_of) }) : undefined}
       />
       <AsyncBoundary loading={loading} error={error} onRetry={reload}>
         {data && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-              <StatTile label="Active cases" value={data.active_cases} />
-              <StatTile label={org ? "Active specialists" : "Specialists on my cases"} value={data.active_specialists} />
-              <StatTile label="Active plans" value={data.active_plans} />
-              <StatTile label="Pending activities" value={data.pending_activities} />
-              <StatTile label="Overdue" value={data.overdue_activities} tone={data.overdue_activities ? "bad" : undefined} />
-              <StatTile label="Completion rate" value={pct(data.completion_rate)} hint="Active plans" />
+              <StatTile label={t("dash.activeCases")} value={data.active_cases} />
+              <StatTile label={org ? t("dash.activeSpecialists") : t("dash.specialistsMine")} value={data.active_specialists} />
+              <StatTile label={t("dash.activePlans")} value={data.active_plans} />
+              <StatTile label={t("dash.pending")} value={data.pending_activities} />
+              <StatTile label={t("dash.overdue")} value={data.overdue_activities} tone={data.overdue_activities ? "bad" : undefined} />
+              <StatTile label={t("dash.completionRate")} value={pct(data.completion_rate)} hint={t("dash.activePlansHint")} />
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
-              <Card title="Cases requiring review" action={<Badge tone={data.cases_requiring_review.length ? "warn" : "ok"}>{data.cases_requiring_review.length}</Badge>}>
+              <Card title={t("dash.review")} action={<Badge tone={data.cases_requiring_review.length ? "warn" : "ok"}>{data.cases_requiring_review.length}</Badge>}>
                 {data.cases_requiring_review.length === 0 ? (
-                  <EmptyState title="Nothing needs review" hint="Plan reviews due within 14 days and goals flagged for review appear here." />
+                  <EmptyState title={t("dash.reviewEmpty")} hint={t("dash.reviewEmptyHint")} />
                 ) : (
                   <ul className="divide-y divide-line">
                     {data.cases_requiring_review.map((c) => (
@@ -65,9 +61,9 @@ function DashboardInner() {
                   </ul>
                 )}
               </Card>
-              <Card title="Recent activity">
+              <Card title={t("dash.recent")}>
                 {data.recent_activity.length === 0 ? (
-                  <EmptyState title="No recorded activity yet" />
+                  <EmptyState title={t("dash.recentEmpty")} />
                 ) : (
                   <ul className="divide-y divide-line">
                     {data.recent_activity.map((e, i) => (
@@ -78,7 +74,7 @@ function DashboardInner() {
                             {e.case_code} · {fmtDateTime(e.at)}
                           </p>
                         </div>
-                        <Badge>{TYPE_LABEL[e.type] ?? e.type}</Badge>
+                        <Badge>{`dash.type.${e.type}` in en ? t(`dash.type.${e.type}` as Key) : e.type}</Badge>
                       </li>
                     ))}
                   </ul>
@@ -86,8 +82,7 @@ function DashboardInner() {
               </Card>
             </div>
             <p className="text-xs text-ink-faint">
-              {me?.role === "specialist" ? "Showing only cases assigned to you." : "Showing all cases in your organization."} Completion rate
-              measures activities done; it is not a measure of developmental progress.
+              {me?.role === "specialist" ? t("dash.scopeMine") : t("dash.scopeOrg")} {t("dash.rateNote")}
             </p>
           </div>
         )}

@@ -70,3 +70,7 @@ Data for this walkthrough is created by `demo-reset.ps1` (synthetic; BRG-0001 on
 5. Back as the specialist: *Stop sharing* on a report; the parent can no longer open it on the next request. Withdraw *Family access* as the parent: the hub shows nothing until it is switched back on.
 6. Switch the language to Russian or Kazakh as the parent: the Family hub is translated (draft translations, flagged on screen).
 Isolation: `madina@birge.demo` gets 404 for any other child's hub or report, and 403 on every staff report endpoint.
+
+
+## Languages in the demo
+Use the language selector (top right, also on the sign-in page) to switch between English, Русский and Қазақша. The choice is saved to the signed-in account, so each demo account keeps its own language. In Russian and Kazakh every adult page shows a notice that the translation is a **draft not yet reviewed by a native speaker**. Text typed by people (observations, goal titles, messages) and the seeded demo records stay in English; that is expected. Suggested check: sign in as `aigerim@birge.demo`, switch to Русский, open *My cases → BRG-0001 → Intelligence*, then sign in as `madina@birge.demo` and switch to Қазақша to see the Parent Hub.

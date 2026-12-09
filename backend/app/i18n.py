@@ -150,3 +150,43 @@ def validation_message(err: dict, lang: str) -> str:
     if "Control characters" in msg:
         return CONTROL_CHARS[lang]
     return VALIDATION.get(err.get("type", ""), GENERIC_INVALID).get(lang) or GENERIC_INVALID[lang]
+
+
+# Sentences with {placeholders}, built on the server (dashboard and progress timelines).
+# English is the source; ru/kk are draft translations that need native-speaker review.
+TEMPLATES: dict[str, dict[str, str]] = {
+    "Milestone documented: {title}": {"ru": "Отмечен этап: {title}", "kk": "Кезең белгіленді: {title}"},
+    "Activity completed: {title}": {"ru": "Задание выполнено: {title}", "kk": "Тапсырма орындалды: {title}"},
+    "Feedback from {name} on: {title}": {"ru": "Отзыв от {name} о задании: {title}", "kk": "{name} пікірі, тапсырма: {title}"},
+    "Feedback from {name}: {title}": {"ru": "Отзыв от {name}: {title}", "kk": "{name} пікірі: {title}"},
+    "Session observation recorded ({date})": {
+        "ru": "Записано наблюдение за занятием ({date})",
+        "kk": "Сабақ бақылауы жазылды ({date})",
+    },
+    "Milestone documented for '{title}'": {
+        "ru": "Отмечен этап по цели «{title}»",
+        "kk": "«{title}» мақсаты бойынша кезең белгіленді",
+    },
+    "Plan review overdue {date}": {"ru": "Пересмотр плана просрочен: {date}", "kk": "Жоспарды қайта қарау мерзімі өтті: {date}"},
+    "Plan review due {date}": {"ru": "Пересмотр плана к {date}", "kk": "Жоспарды қайта қарау мерзімі: {date}"},
+    "Goal '{title}': {reason}": {"ru": "Цель «{title}»: {reason}", "kk": "Мақсат «{title}»: {reason}"},
+    (
+        "Task completion shows what has been done. Milestone status reflects only what a "
+        "specialist has documented. Neither is a clinical assessment."
+    ): {
+        "ru": "Выполнение заданий показывает, что сделано. Статус этапа отражает только то, что задокументировал специалист. Ни то, ни другое не является клинической оценкой.",
+        "kk": "Тапсырмалардың орындалуы не істелгенін көрсетеді. Кезең мәртебесі тек маман құжаттағанын көрсетеді. Екеуі де клиникалық баға емес.",
+    },
+    "Flagged for review by specialist": {"ru": "Специалист отметил для пересмотра", "kk": "Маман қайта қарауға белгіледі"},
+    "Review date reached": {"ru": "Наступила дата пересмотра", "kk": "Қайта қарау күні келді"},
+}
+
+
+from app.narrative_catalog import N as _N  # noqa: E402
+
+TEMPLATES.update(_N)
+
+
+def tr(lang: str, template: str, **kw: object) -> str:
+    text = TEMPLATES.get(template, {}).get(lang, template) if lang != "en" else template
+    return text.format(**kw)

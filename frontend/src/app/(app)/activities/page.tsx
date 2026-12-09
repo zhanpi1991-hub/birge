@@ -5,11 +5,12 @@ import { ActivityList } from "@/components/ActivityList";
 import { AsyncBoundary, PageHeader, SelectField, useAsync } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { ACTIVITY_STATUS_LABEL } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import type { Activity } from "@/lib/types";
 
 export default function ActivitiesPage() {
   const { me } = useAuth();
+  const { t } = useI18n();
   const [status, setStatus] = useState("");
   const [assignee, setAssignee] = useState("");
   const [overdue, setOverdue] = useState("");
@@ -31,21 +32,21 @@ export default function ActivitiesPage() {
   return (
     <>
       <PageHeader
-        title={parent ? "Activities" : "Activities across cases"}
-        subtitle={parent ? "Activities shared with you. Mark them completed and tell the team how they went." : "Filter by status or responsible person."}
+        title={parent ? t("acts.titleParent") : t("acts.titleStaff")}
+        subtitle={parent ? t("acts.subtitleParent") : t("acts.subtitleStaff")}
       />
       <div className="mb-4 flex flex-wrap gap-3">
         <div className="w-44">
-          <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value)}
-            options={[{ value: "", label: "All statuses" }, ...Object.entries(ACTIVITY_STATUS_LABEL).map(([value, label]) => ({ value, label }))]} />
+          <SelectField label={t("cases.status")} value={status} onChange={(e) => setStatus(e.target.value)}
+            options={[{ value: "", label: t("acts.allStatuses") }, ...(["pending", "in_progress", "completed", "cancelled"] as const).map((value) => ({ value, label: t(`status.activity.${value}`) }))]} />
         </div>
         <div className="w-52">
-          <SelectField label="Responsible person" value={assignee} onChange={(e) => setAssignee(e.target.value)}
-            options={[{ value: "", label: "Anyone" }, ...people.map(([id, name]) => ({ value: String(id), label: name }))]} />
+          <SelectField label={t("acts.responsible")} value={assignee} onChange={(e) => setAssignee(e.target.value)}
+            options={[{ value: "", label: t("acts.anyone") }, ...people.map(([id, name]) => ({ value: String(id), label: name }))]} />
         </div>
         <div className="w-44">
-          <SelectField label="Timing" value={overdue} onChange={(e) => setOverdue(e.target.value)}
-            options={[{ value: "", label: "All" }, { value: "true", label: "Overdue only" }]} />
+          <SelectField label={t("acts.timing")} value={overdue} onChange={(e) => setOverdue(e.target.value)}
+            options={[{ value: "", label: t("acts.all") }, { value: "true", label: t("acts.overdueOnly") }]} />
         </div>
       </div>
       <AsyncBoundary loading={loading && !data} error={error} onRetry={reload}>

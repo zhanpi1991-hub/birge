@@ -14,6 +14,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 
+from app.i18n import tr
+
 ALMATY = timezone(timedelta(hours=5))
 OPEN = ("pending", "in_progress")
 CLOSED_GOALS = ("milestone_reached", "discontinued")
@@ -125,9 +127,18 @@ def _short(text: str, n: int = 200) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
-def act_ev(a: Act) -> dict:
-    due = f"due {a.due.isoformat()}" if a.due else "no due date"
-    return ev("activity", a.id, a.due, f"{a.title} ({due}, {a.status.replace('_', ' ')})")
+ACTIVITY_STATUS_WORDS = {
+    "pending": {"en": "pending", "ru": "к выполнению", "kk": "орындау керек"},
+    "in_progress": {"en": "in progress", "ru": "в процессе", "kk": "орындалуда"},
+    "completed": {"en": "completed", "ru": "выполнено", "kk": "орындалды"},
+    "cancelled": {"en": "cancelled", "ru": "отменено", "kk": "бас тартылды"},
+}
+
+
+def act_ev(a: Act, lang: str = "en") -> dict:
+    due = tr(lang, "due {date}", date=a.due.isoformat()) if a.due else tr(lang, "no due date")
+    status = ACTIVITY_STATUS_WORDS.get(a.status, {}).get(lang) or a.status.replace("_", " ")
+    return ev("activity", a.id, a.due, f"{a.title} ({due}, {status})")
 
 
 def obs_ev(o: Obs) -> dict:
@@ -139,7 +150,7 @@ def _counted(acts: list[Act]) -> list[Act]:
     return [a for a in acts if a.status != "cancelled"]
 
 
-def completion(acts: list[Act], p: Period) -> dict:
+def completion(acts: list[Act], p: Period, lang: str = "en") -> dict:
     """Metrics for activities DUE inside the period.
 
     An activity counts as completed for the period when its status is 'completed' and it was completed on or before
@@ -177,7 +188,7 @@ def completion(acts: list[Act], p: Period) -> dict:
         "not_completed": len(open_),
         "completed_without_timestamp": len(untimed),
         "completion_rate": round(len(done) / n, 4) if n else None,
-        "evidence": {"due": [act_ev(a) for a in due]},
+        "evidence": {"due": [act_ev(a, lang) for a in due]},
     }
 
 
@@ -213,7 +224,7 @@ def buckets(acts: list[Act], p: Period) -> dict:
     return {"granularity": "day" if daily else "week", "points": out}
 
 
-def overdue(acts: list[Act], today: date) -> dict:
+def overdue(acts: list[Act], today: date, lang: str = "en") -> dict:
     """Open activities whose due date has passed, as of today (the only date for which status is known)."""
     items = [a for a in _counted(acts) if a.status in OPEN and a.due and a.due < today]
     items.sort(key=lambda a: (a.due, a.id))
@@ -225,7 +236,7 @@ def overdue(acts: list[Act], today: date) -> dict:
         "as_of": today,
         "count": len(items),
         "bands": bands,
-        "items": [{**act_ev(a), "days_overdue": (today - a.due).days, "goal_id": a.goal_id} for a in items],
+        "items": [{**act_ev(a, lang), "days_overdue": (today - a.due).days, "goal_id": a.goal_id} for a in items],
     }
 
 
@@ -353,7 +364,9 @@ def frequently_incomplete(acts: list[Act], p: Period) -> list[dict]:
 
 
 # ------------------------------------------------------------------ goals
-def goal_evidence(goal: GoalRec, acts: list[Act], obs: list[Obs], miles: list[Mile], p: Period, window_days: int) -> dict:
+def goal_evidence(
+    goal: GoalRec, acts: list[Act], obs: list[Obs], miles: list[Mile], p: Period, window_days: int, lang: str = "en"
+) -> dict:
     """Records tied to a goal inside the evidence window ending at the period end, plus the last record ever (<= end)."""
     win = Period(p.end - timedelta(days=window_days - 1), p.end)
     o_all = [o for o in obs if o.goal_id == goal.id and o.day <= p.end]
@@ -366,7 +379,7 @@ def goal_evidence(goal: GoalRec, acts: list[Act], obs: list[Obs], miles: list[Mi
     recent = (
         [obs_ev(o) for o in o_all if win.has(o.day)]
         + [ev("milestone", m.id, local_date(m.at), _short(m.note)) for m in m_all if win.has(local_date(m.at))]
-        + [act_ev(a) for a in a_all if win.has(local_date(a.completed_at))]
+        + [act_ev(a, lang) for a in a_all if win.has(local_date(a.completed_at))]
     )
     days = [o.day for o in o_all] + [local_date(m.at) for m in m_all] + [local_date(a.completed_at) for a in a_all]
     return {"window": win, "recent": recent, "last_evidence": max(days) if days else None}
@@ -384,7 +397,14 @@ def review_reason(g: GoalRec, today: date) -> str | None:
 
 # ------------------------------------------------------------------ data gaps
 def data_gaps(
-    plans: list[PlanRec], goals: list[GoalRec], acts: list[Act], obs: list[Obs], miles: list[Mile], p: Period, today: date
+    plans: list[PlanRec],
+    goals: list[GoalRec],
+    acts: list[Act],
+    obs: list[Obs],
+    miles: list[Mile],
+    p: Period,
+    today: date,
+    lang: str = "en",
 ) -> list[dict]:
     out: list[dict] = []
 
@@ -395,49 +415,53 @@ def data_gaps(
     if any(pl.status == "active" for pl in plans) and not any(p.has(o.day) for o in obs):
         gap(
             "no_observations",
-            "No session observations in this period",
-            "No observation is recorded between these dates, so qualitative information is missing for the period.",
+            tr(lang, "No session observations in this period"),
+            tr(lang, "No observation is recorded between these dates, so qualitative information is missing for the period."),
             [],
         )
     for pl in plans:
         if pl.status == "active" and pl.review_date is None:
             gap(
                 f"plan_no_review:{pl.id}",
-                "Active plan has no review date",
-                f"Plan “{pl.title}” has no review date.",
+                tr(lang, "Active plan has no review date"),
+                tr(lang, "Plan “{title}” has no review date.", title=pl.title),
                 [ev("plan", pl.id, None, pl.title)],
             )
         if pl.status == "active" and pl.activity_count == 0:
             gap(
                 f"plan_no_activities:{pl.id}",
-                "Active plan has no activities",
-                f"Plan “{pl.title}” has no activities, so no completion data can exist.",
+                tr(lang, "Active plan has no activities"),
+                tr(lang, "Plan “{title}” has no activities, so no completion data can exist.", title=pl.title),
                 [ev("plan", pl.id, None, pl.title)],
             )
     for g in active_goals:
-        missing = [n for n, v in (("baseline", g.baseline), ("target milestone", g.target)) if not (v or "").strip()]
+        missing = [tr(lang, n) for n, v in (("baseline", g.baseline), ("target milestone", g.target)) if not (v or "").strip()]
         if missing:
             gap(
                 f"goal_incomplete:{g.id}",
-                "Goal is missing information",
-                f"Goal “{g.title}” has no {' or '.join(missing)} recorded.",
+                tr(lang, "Goal is missing information"),
+                tr(lang, "Goal “{title}” has no {missing} recorded.", title=g.title, missing=tr(lang, " or ").join(missing)),
                 [ev("goal", g.id, None, g.title)],
             )
     no_due = [a for a in _counted(acts) if a.due is None and a.status in OPEN]
     if no_due:
         gap(
             "activities_no_due_date",
-            "Open activities without a due date",
-            f"{len(no_due)} open activities have no due date and cannot be counted as due or overdue.",
-            [act_ev(a) for a in no_due],
+            tr(lang, "Open activities without a due date"),
+            tr(lang, "{n} open activities have no due date and cannot be counted as due or overdue.", n=len(no_due)),
+            [act_ev(a, lang) for a in no_due],
         )
     untimed = [a for a in acts if a.status == "completed" and a.completed_at is None]
     if untimed:
         gap(
             "completed_without_timestamp",
-            "Completed activities without a completion time",
-            f"{len(untimed)} activities are marked completed but have no completion time, so they cannot be placed in time.",
-            [act_ev(a) for a in untimed],
+            tr(lang, "Completed activities without a completion time"),
+            tr(
+                lang,
+                "{n} activities are marked completed but have no completion time, so they cannot be placed in time.",
+                n=len(untimed),
+            ),
+            [act_ev(a, lang) for a in untimed],
         )
     odd = [
         a for a in acts if a.status == "completed" and a.completed_at and local_date(a.completed_at) < local_date(a.created_at)
@@ -445,16 +469,16 @@ def data_gaps(
     if odd:
         gap(
             "completed_before_created",
-            "Completion recorded before creation",
-            f"{len(odd)} activities have a completion time earlier than their creation time.",
-            [act_ev(a) for a in odd],
+            tr(lang, "Completion recorded before creation"),
+            tr(lang, "{n} activities have a completion time earlier than their creation time.", n=len(odd)),
+            [act_ev(a, lang) for a in odd],
         )
     unsupported = [g for g in goals if g.status == "milestone_reached" and not any(m.goal_id == g.id for m in miles)]
     if unsupported:
         gap(
             "milestone_without_entry",
-            "Milestone reached without a documented entry",
-            f"{len(unsupported)} goals have the status “milestone reached” but no milestone entry explaining it.",
+            tr(lang, "Milestone reached without a documented entry"),
+            tr(lang, "{n} goals have the status “milestone reached” but no milestone entry explaining it.", n=len(unsupported)),
             [ev("goal", g.id, None, g.title) for g in unsupported],
         )
     return out
@@ -471,6 +495,7 @@ def build_insights(
     p: Period,
     today: date,
     evidence_days: int = 21,
+    lang: str = "en",
 ) -> list[dict]:
     per = {"from": p.start, "to": p.end}
     res: list[dict] = []
@@ -480,12 +505,25 @@ def build_insights(
             {
                 "key": f"theme:{t['term']}",
                 "type": "repeated_theme",
-                "title": f"“{t['term']}” appears in {t['observation_count']} of {t['observations_in_period']} observations",
-                "summary": f"The word “{t['term']}” appears in {t['observation_count']} different observations between {t['first'].isoformat()} and {t['last'].isoformat()}. This counts wording in the notes; it does not say what the wording means.",
+                "title": tr(
+                    lang,
+                    "“{term}” appears in {n} of {of} observations",
+                    term=t["term"],
+                    n=t["observation_count"],
+                    of=t["observations_in_period"],
+                ),
+                "summary": tr(
+                    lang,
+                    "The word “{term}” appears in {n} different observations between {first} and {last}. This counts wording in the notes; it does not say what the wording means.",
+                    term=t["term"],
+                    n=t["observation_count"],
+                    first=t["first"].isoformat(),
+                    last=t["last"].isoformat(),
+                ),
                 "period": per,
                 "metric": {"observations": t["observation_count"], "of": t["observations_in_period"]},
                 "evidence": t["evidence"],
-                "caveat": "A recurring word is a prompt to re-read the notes, not a finding.",
+                "caveat": tr(lang, "A recurring word is a prompt to re-read the notes, not a finding."),
             }
         )
 
@@ -494,12 +532,23 @@ def build_insights(
             {
                 "key": f"incomplete:{g['key'][:80]}",
                 "type": "frequently_incomplete",
-                "title": f"“{g['title']}” was completed {g['completed']} of {g['entries']} times",
-                "summary": f"{g['entries']} entries of this activity were due between {p.start.isoformat()} and {p.end.isoformat()}; {g['completed']} are recorded as completed.",
+                "title": tr(
+                    lang, "“{title}” was completed {done} of {n} times", title=g["title"], done=g["completed"], n=g["entries"]
+                ),
+                "summary": tr(
+                    lang,
+                    "{n} entries of this activity were due between {start} and {end}; {done} are recorded as completed.",
+                    n=g["entries"],
+                    start=p.start.isoformat(),
+                    end=p.end.isoformat(),
+                    done=g["completed"],
+                ),
                 "period": per,
                 "metric": {"completed": g["completed"], "due": g["entries"], "rate": g["rate"]},
-                "evidence": [act_ev(a) for a in g["items"]],
-                "caveat": "Recorded completion depends on who recorded it and when. It does not explain why an entry is open.",
+                "evidence": [act_ev(a, lang) for a in g["items"]],
+                "caveat": tr(
+                    lang, "Recorded completion depends on who recorded it and when. It does not explain why an entry is open."
+                ),
             }
         )
 
@@ -512,18 +561,38 @@ def build_insights(
         and abs(cmp_["completion_rate_difference"]) >= CHANGE_MIN_DIFF
     ):
         d = cmp_["completion_rate_difference"]
-        cur_ids = [act_ev(a) for a in _counted(acts) if a.due and p.has(a.due)]
-        prev_ids = [act_ev(a) for a in _counted(acts) if a.due and p.prior.has(a.due)]
+        cur_ids = [act_ev(a, lang) for a in _counted(acts) if a.due and p.has(a.due)]
+        prev_ids = [act_ev(a, lang) for a in _counted(acts) if a.due and p.prior.has(a.due)]
         res.append(
             {
                 "key": "change:completion",
                 "type": "activity_change",
-                "title": f"Recorded completion differs between periods ({round(c['completion_rate'] * 100)}% vs {round(pr['completion_rate'] * 100)}%)",
-                "summary": f"{c['completed']} of {c['due']} activities due {p.start.isoformat()}–{p.end.isoformat()} are recorded as completed, compared with {pr['completed']} of {pr['due']} in {p.prior.start.isoformat()}–{p.prior.end.isoformat()} ({'+' if d > 0 else ''}{round(d * 100)} percentage points).",
+                "title": tr(
+                    lang,
+                    "Recorded completion differs between periods ({a}% vs {b}%)",
+                    a=round(c["completion_rate"] * 100),
+                    b=round(pr["completion_rate"] * 100),
+                ),
+                "summary": tr(
+                    lang,
+                    "{c} of {d} activities due {s}–{e} are recorded as completed, compared with {pc} of {pd} in {ps}–{pe} ({diff} percentage points).",
+                    c=c["completed"],
+                    d=c["due"],
+                    s=p.start.isoformat(),
+                    e=p.end.isoformat(),
+                    pc=pr["completed"],
+                    pd=pr["due"],
+                    ps=p.prior.start.isoformat(),
+                    pe=p.prior.end.isoformat(),
+                    diff=("+" if d > 0 else "") + str(round(d * 100)),
+                ),
                 "period": per,
                 "metric": {"current_rate": c["completion_rate"], "previous_rate": pr["completion_rate"], "difference": d},
                 "evidence": cur_ids + prev_ids,
-                "caveat": "This describes recorded activity only. It does not show why the records differ, and it is not a measure of development.",
+                "caveat": tr(
+                    lang,
+                    "This describes recorded activity only. It does not show why the records differ, and it is not a measure of development.",
+                ),
             }
         )
 
@@ -532,21 +601,27 @@ def build_insights(
             continue
         e = goal_evidence(goal, acts, obs, miles, p, evidence_days)
         if not e["recent"]:
-            last = e["last_evidence"].isoformat() if e["last_evidence"] else "never"
+            last = e["last_evidence"].isoformat() if e["last_evidence"] else tr(lang, "never")
             res.append(
                 {
                     "key": f"goal_evidence:{goal.id}",
                     "type": "insufficient_evidence",
-                    "title": f"No recent records for goal “{goal.title}”",
-                    "summary": f"No observation, milestone entry or completed linked activity is recorded for this goal between {e['window'].start.isoformat()} and {e['window'].end.isoformat()}. Last record: {last}.",
+                    "title": tr(lang, "No recent records for goal “{title}”", title=goal.title),
+                    "summary": tr(
+                        lang,
+                        "No observation, milestone entry or completed linked activity is recorded for this goal between {start} and {end}. Last record: {last}.",
+                        start=e["window"].start.isoformat(),
+                        end=e["window"].end.isoformat(),
+                        last=last,
+                    ),
                     "period": {"from": e["window"].start, "to": e["window"].end},
                     "metric": {"window_days": evidence_days},
                     "evidence": [ev("goal", goal.id, e["last_evidence"], goal.title)],
-                    "caveat": "Missing records may mean work was not documented, not that no work happened.",
+                    "caveat": tr(lang, "Missing records may mean work was not documented, not that no work happened."),
                 }
             )
 
-    for g in data_gaps(plans, goals, acts, obs, miles, p, today):
+    for g in data_gaps(plans, goals, acts, obs, miles, p, today, lang):
         res.append(
             {
                 "key": f"gap:{g['code']}",
@@ -556,7 +631,7 @@ def build_insights(
                 "period": per,
                 "metric": None,
                 "evidence": g["evidence"],
-                "caveat": "Data gaps limit what the charts can show; fixing them is a recording task.",
+                "caveat": tr(lang, "Data gaps limit what the charts can show; fixing them is a recording task."),
             }
         )
     return res

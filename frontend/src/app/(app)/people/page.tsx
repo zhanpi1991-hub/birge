@@ -5,10 +5,9 @@ import { RoleGate } from "@/components/AppShell";
 import { AsyncBoundary, Badge, Button, ModalForm, PageHeader, SelectField, TextField, useAsync } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
+import type { Key } from "@/locales/en";
 import type { UserOut } from "@/lib/types";
-
-const ROLE_LABEL = { admin: "Administrator", specialist: "Specialist", parent: "Parent",
-  child: "Child" };
 
 export default function PeoplePage() {
   return (
@@ -20,6 +19,7 @@ export default function PeoplePage() {
 
 function PeopleInner() {
   const { me } = useAuth();
+  const { t } = useI18n();
   const { data, error, loading, reload } = useAsync(() => api<UserOut[]>("/users"), []);
   const [creating, setCreating] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -36,19 +36,19 @@ function PeopleInner() {
 
   return (
     <>
-      <PageHeader title="People" subtitle="Users in your organization. Link parents and specialists to cases from the case page."
-        actions={<Button onClick={() => setCreating(true)}>Add user</Button>} />
+      <PageHeader title={t("people.title")} subtitle={t("people.subtitle")}
+        actions={<Button onClick={() => setCreating(true)}>{t("people.add")}</Button>} />
       {err && <p role="alert" className="mb-3 text-sm text-bad-fg">{err}</p>}
       <AsyncBoundary loading={loading && !data} error={error} onRetry={reload}>
         <div className="overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-ink-faint">
               <tr>
-                <th scope="col" className="px-4 py-3">Name</th>
-                <th scope="col" className="px-4 py-3">Email</th>
-                <th scope="col" className="px-4 py-3">Role</th>
-                <th scope="col" className="px-4 py-3">Status</th>
-                <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
+                <th scope="col" className="px-4 py-3">{t("people.name")}</th>
+                <th scope="col" className="px-4 py-3">{t("people.email")}</th>
+                <th scope="col" className="px-4 py-3">{t("people.role")}</th>
+                <th scope="col" className="px-4 py-3">{t("people.status")}</th>
+                <th scope="col" className="px-4 py-3"><span className="sr-only">{t("people.actions")}</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -56,12 +56,12 @@ function PeopleInner() {
                 <tr key={u.id}>
                   <td className="px-4 py-3 font-medium">{u.full_name}</td>
                   <td className="px-4 py-3 text-ink-soft">{u.email}</td>
-                  <td className="px-4 py-3">{ROLE_LABEL[u.role]}</td>
-                  <td className="px-4 py-3"><Badge tone={u.is_active ? "ok" : "neutral"}>{u.is_active ? "Active" : "Deactivated"}</Badge></td>
+                  <td className="px-4 py-3">{t(`role.${u.role}` as Key)}</td>
+                  <td className="px-4 py-3"><Badge tone={u.is_active ? "ok" : "neutral"}>{u.is_active ? t("people.active") : t("people.deactivated")}</Badge></td>
                   <td className="px-4 py-3 text-right">
                     {u.id !== me?.user.id && (
-                      <Button variant="ghost" onClick={() => toggle(u)} aria-label={`${u.is_active ? "Deactivate" : "Reactivate"} ${u.full_name}`}>
-                        {u.is_active ? "Deactivate" : "Reactivate"}
+                      <Button variant="ghost" onClick={() => toggle(u)} aria-label={t(u.is_active ? "people.deactivateName" : "people.reactivateName", { name: u.full_name })}>
+                        {u.is_active ? t("people.deactivate") : t("people.reactivate")}
                       </Button>
                     )}
                   </td>
@@ -77,16 +77,17 @@ function PeopleInner() {
 }
 
 function NewUser({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
   const [f, setF] = useState({ full_name: "", email: "", role: "parent", password: "" });
   return (
-    <ModalForm title="Add user" submitLabel="Create user" onClose={onClose}
+    <ModalForm title={t("people.newTitle")} submitLabel={t("people.create")} onClose={onClose}
       onSubmit={async () => { await api("/users", { method: "POST", body: f }); onDone(); }}>
-      <TextField label="Full name" required value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
-      <TextField label="Email" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-      <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}
-        options={[{ value: "parent", label: "Parent" }, { value: "specialist", label: "Specialist" }]} />
-      <TextField label="Temporary password" type="password" required minLength={10} autoComplete="new-password" value={f.password}
-        onChange={(e) => setF({ ...f, password: e.target.value })} hint="At least 10 characters. Share it securely and ask the user to keep it private." />
+      <TextField label={t("people.fullName")} required value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
+      <TextField label={t("people.email")} type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      <SelectField label={t("people.role")} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}
+        options={[{ value: "parent", label: t("role.parent") }, { value: "specialist", label: t("role.specialist") }]} />
+      <TextField label={t("people.tempPassword")} type="password" required minLength={10} autoComplete="new-password" value={f.password}
+        onChange={(e) => setF({ ...f, password: e.target.value })} hint={t("people.passwordHint")} />
     </ModalForm>
   );
 }

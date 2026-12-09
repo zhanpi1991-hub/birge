@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { errorMessage } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -162,11 +163,12 @@ export function Alert({ tone = "bad", children }: { tone?: "bad" | "ok" | "info"
   );
 }
 
-export function Loading({ label = "Loading…" }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div role="status" className="flex items-center gap-3 py-10 text-sm text-ink-soft">
       <span className="size-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" aria-hidden />
-      {label}
+      {label ?? t("ui.loading")}
     </div>
   );
 }
@@ -192,13 +194,14 @@ export function AsyncBoundary({
   onRetry?: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   if (error)
     return (
       <div className="space-y-3">
         <Alert>{error}</Alert>
         {onRetry && (
           <Button variant="secondary" onClick={onRetry}>
-            Try again
+            {t("common.retry")}
           </Button>
         )}
       </div>
@@ -293,6 +296,7 @@ export function Modal({
   children: React.ReactNode;
   wide?: boolean;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -327,7 +331,7 @@ export function Modal({
           <h2 id={titleId} className="text-base font-semibold">
             {title}
           </h2>
-          <button data-close type="button" onClick={onClose} aria-label="Close dialog" className="rounded p-1 text-ink-faint hover:bg-canvas hover:text-ink">
+          <button data-close type="button" onClick={onClose} aria-label={t("ui.closeDialog")} className="rounded p-1 text-ink-faint hover:bg-canvas hover:text-ink">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M5 5l10 10M15 5L5 15" />
             </svg>
@@ -355,6 +359,7 @@ export function ModalForm({
   children: React.ReactNode;
   wide?: boolean;
 }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -379,7 +384,7 @@ export function ModalForm({
         {err && <Alert>{err}</Alert>}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="submit" loading={busy}>
             {submitLabel}
@@ -395,17 +400,18 @@ export function Tabs({
   tabs,
   active,
   onChange,
-  label = "Case sections",
+  label,
 }: {
   tabs: { id: string; label: string }[];
   active: string;
   onChange: (id: string) => void;
   label?: string;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="tablist"
-      aria-label={label}
+      aria-label={label ?? t("ui.caseSections")}
       className="no-print mb-5 flex gap-1 overflow-x-auto border-b border-line"
       onKeyDown={(e) => {
         const i = tabs.findIndex((t) => t.id === active);

@@ -5,81 +5,9 @@ import IntelligencePage from "@/app/(app)/cases/[id]/intelligence/page";
 import { BandBars, ComparisonBars, TrendChart } from "@/components/intelligence/charts";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
-import type { Draft, Intelligence } from "@/lib/types";
 import { authRoutes, fail, meOf, mockApi, ok } from "./fakeApi";
+import { draft, intel } from "./fixtures-reports";
 import { nav } from "./setup";
-
-const intel: Intelligence = {
-  child: { id: 4, case_code: "BRG-0001", display_name: "Learner A" },
-  as_of: "2026-12-09",
-  period: { from: "2026-11-12", to: "2026-12-09", days: 28 },
-  previous_period: { from: "2026-10-15", to: "2026-11-11", days: 28 },
-  evidence_days: 21,
-  completion: {
-    due: 10,
-    completed: 6,
-    completed_on_time: 5,
-    completed_late: 1,
-    completed_after_period: 0,
-    not_completed: 4,
-    completed_without_timestamp: 0,
-    completion_rate: 0.6,
-    evidence: { due: [] },
-  },
-  series: {
-    granularity: "week",
-    points: [
-      { start: "2026-11-12", end: "2026-11-15", due: 3, completed: 2 },
-      { start: "2026-11-16", end: "2026-11-22", due: 7, completed: 4 },
-    ],
-  },
-  overdue: {
-    as_of: "2026-12-09",
-    count: 2,
-    bands: { "1-3 days": 1, "4-7 days": 1, "8-14 days": 0, "15+ days": 0 },
-    items: [{ kind: "activity", id: 9, ref: "activity:9", date: "2026-12-01", label: "Reading aloud (due 2026-12-01, pending)", days_overdue: 8, goal_id: null }],
-  },
-  comparison: {
-    current: { from: "2026-11-12", to: "2026-12-09", due: 10, completed: 6, completion_rate: 0.6, observations: 4, milestone_entries: 1 },
-    previous: { from: "2026-10-15", to: "2026-11-11", due: 3, completed: 1, completion_rate: 0.3333, observations: 2, milestone_entries: 0 },
-    completion_rate_difference: 0.2667,
-    small_numbers: true,
-    note: "A difference between two periods describes what was recorded.",
-  },
-  goals: [
-    { id: 1, title: "Smoother transitions", status: "in_progress", review_date: null, review_reason: "Review date 2026-12-01 reached", recent_evidence: 0, last_evidence: "2026-10-01", has_recent_evidence: false, milestones_in_period: [] },
-  ],
-  timeline: [{ kind: "observation", id: 3, ref: "observation:3", date: "2026-12-05", goal_id: 1, text: "Hard transition after the break", follow_up: "Call the family" }],
-  insights: [
-    {
-      key: "theme:transition",
-      type: "repeated_theme",
-      title: "“transition” appears in 3 of 4 observations",
-      summary: "The word appears in 3 different observations.",
-      period: { from: "2026-11-12", to: "2026-12-09" },
-      metric: { observations: 3, of: 4 },
-      evidence: [{ kind: "observation", id: 3, ref: "observation:3", date: "2026-12-05", label: "Hard transition after the break" }],
-      caveat: "A recurring word is a prompt to re-read the notes, not a finding.",
-      review: null,
-    },
-  ],
-  definitions: { due: "Activities with a due date inside the period.", completed: "Completed on or before the last day.", completion_rate: "completed ÷ due", overdue: "Open and past due.", comparison: "Compared with the preceding period.", evidence_window: "w", timezone: "All dates are Kazakhstan (UTC+5) calendar dates." },
-  notice: "Calculated from recorded data. Nothing on this page is a diagnosis.",
-  ai: { configured: false, provider: "deterministic", is_ai: false, message: "No AI provider is configured. Drafts are assembled by fixed rules from your records." },
-};
-
-const draft: Draft = {
-  kind: "summary",
-  title: "Observation summary",
-  text: "1 observation(s) recorded.",
-  items: [],
-  label: "Calculated draft — assembled by fixed rules from recorded data. Not AI-generated. Review and edit before use.",
-  provider: "deterministic",
-  is_ai: false,
-  requires_approval: true,
-  period: { from: "2026-11-12", to: "2026-12-09" },
-  evidence: [],
-};
 
 const wrap = () =>
   render(
@@ -97,7 +25,7 @@ describe("intelligence charts", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(3);
     expect(within(table).getByText("7")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Legend" })).toHaveTextContent("Due (by due date)");
-    expect(screen.getByRole("group", { name: /16 Nov – 22 Nov|16 Nov.*: 7 due, 4 completed/ })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /16 Nov.*: Due: 7, Completed: 4/ })).toBeInTheDocument();
     unmount();
     render(<TrendChart points={[{ start: "2026-12-01", end: "2026-12-01", due: 0, completed: 0 }]} granularity="day" title="t" description="d" />);
     expect(screen.getByText(/No activities were due or completed/)).toBeInTheDocument();

@@ -15,7 +15,7 @@ One child, one support team, one connected journey. Three connected experiences 
 - **Child Space** (`/child`): a calm, consented space for approved activities, check-ins, "ask a grown-up", and Milo (a scripted helper, not AI).
 - **Specialist workspace**: plans, goals, observations, the **Intelligence** page (calculated, evidence-backed insights and charts, `/cases/{id}/intelligence`) and the **Report builder** (`/cases/{id}/reports`): recorded facts, calculated metrics and specialist interpretation are labelled separately, drafts stay private, approval freezes a report, and sharing with the family is a separate, reversible step.
 - **Parent Hub** (`/family`): the approved plan and goals, activities and completion history, shared reports only, help-request status, clear consent controls, and a way to send observations or feedback to the team.
-Details: [Analytics and reports](docs/ANALYTICS_AND_REPORTS.md) · [QA report](docs/BIRGE_2_QA_REPORT.md). The interface is available in English, Russian and Kazakh; Russian and Kazakh texts are drafts awaiting native-speaker review, and most adult pages other than the Parent Hub are still English only.
+Details: [Child Space](docs/CHILD_SPACE.md) · [AI safety](docs/AI_SAFETY.md) · [Localization](docs/LOCALIZATION.md) · [Analytics and reports](docs/ANALYTICS_AND_REPORTS.md) · [QA report](docs/BIRGE_2_QA_REPORT.md). No component uses an AI model; Milo and the draft writer are rule-based. The interface is available in English, Russian and Kazakh; Russian and Kazakh texts are drafts awaiting native-speaker review, and most adult pages other than the Parent Hub are still English only.
 
 ## Stack
 - **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS — `frontend/`
@@ -74,7 +74,13 @@ cd frontend; npm test ; npm run typecheck ; npm run lint ; npm run build
 [Product overview](docs/PRODUCT_OVERVIEW.md) · [5-minute demo script](docs/DEMO_SCRIPT.md) ·
 [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Validation hypotheses](docs/VALIDATION_HYPOTHESES.md) ·
 [Development status](docs/DEVELOPMENT_STATUS.md) · [Mission 02 audit](docs/AUDIT_MISSION_02.md) ·
-[Engineering audit](docs/ENGINEERING_AUDIT.md) · [Sprint report](docs/ENGINEERING_SPRINT_REPORT.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Analytics and reports](docs/ANALYTICS_AND_REPORTS.md) · [BIRGE 2.0 QA report](docs/BIRGE_2_QA_REPORT.md)
+[Child Space](docs/CHILD_SPACE.md) · [AI safety](docs/AI_SAFETY.md) · [Localization](docs/LOCALIZATION.md) · [Engineering audit](docs/ENGINEERING_AUDIT.md) · [Sprint report](docs/ENGINEERING_SPRINT_REPORT.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Analytics and reports](docs/ANALYTICS_AND_REPORTS.md) · [BIRGE 2.0 QA report](docs/BIRGE_2_QA_REPORT.md)
+
+## Status, limitations and pending steps
+- **Implemented:** Child Space and rule-based Milo, specialist workspace with evidence-based Intelligence and Report builder, Parent Hub with consent controls, help-request inbox, English/Russian/Kazakh on every page.
+- **Russian and Kazakh are draft translations** written by the development assistant; they need native-speaker review (list in [LOCALIZATION.md](docs/LOCALIZATION.md)). Free text written by users is never translated.
+- **Database:** `backend/birge.db` is still at migration 0002; migrations 0003–0006 are pending and must be applied only after a backup and a rehearsal on a copy (see the QA report). The isolated demo (`scripts/demo-*.ps1`) uses its own `backend/demo.db`.
+- Exact test results and known limitations: [QA report](docs/BIRGE_2_QA_REPORT.md).
 
 ## Not production-ready
 This is a hackathon MVP. It has not had an independent security review or legal review, and no claim of

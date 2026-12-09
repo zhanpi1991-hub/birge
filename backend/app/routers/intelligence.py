@@ -9,12 +9,12 @@ check-ins are deliberately not used.
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app import ai_service, audit
+from app import ai_service, audit, i18n
 from app import analytics as an
 from app.access import Principal, child_for, child_for_clinical_write, get_principal, require_roles
 from app.config import get_settings
@@ -125,7 +125,7 @@ def _review_out(r: InsightReview | None, current_refs: set[str]) -> dict | None:
     }
 
 
-def _insights(rec: Records, p: an.Period, evidence_days: int) -> list[dict]:
+def _insights(rec: Records, p: an.Period, evidence_days: int, lang: str = "en") -> list[dict]:
     return an.build_insights(
         plans=rec.plans,
         goals=rec.goals,
@@ -135,7 +135,12 @@ def _insights(rec: Records, p: an.Period, evidence_days: int) -> list[dict]:
         p=p,
         today=today(),
         evidence_days=evidence_days,
+        lang=lang,
     )
+
+
+def _localized_comparison(cmp_: dict, lang: str) -> dict:
+    return {**cmp_, "note": i18n.tr(lang, cmp_["note"])}
 
 
 def _refs(insight: dict) -> set[str]:
@@ -144,6 +149,7 @@ def _refs(insight: dict) -> set[str]:
 
 @router.get("/children/{child_id}/intelligence")
 def intelligence(
+    request: Request,
     child_id: int,
     date_from: date | None = Query(default=None, alias="from"),
     date_to: date | None = Query(default=None, alias="to"),
@@ -152,17 +158,18 @@ def intelligence(
     p: Principal = Depends(require_roles("admin", "specialist")),
     db: Session = Depends(get_db),
 ):
+    lang = i18n.request_language(request)
     child = child_for(db, p, child_id)
     per = _period(date_from, date_to)
     t = today()
     rec = Records(db, child)
-    comp = an.completion(rec.acts, per)
+    comp = an.completion(rec.acts, per, lang)
 
     goals = []
     for g in rec.goals:
         if g.plan_status == "archived":
             continue
-        e = an.goal_evidence(g, rec.acts, rec.obs, rec.miles, per, evidence_days)
+        e = an.goal_evidence(g, rec.acts, rec.obs, rec.miles, per, evidence_days, lang)
         goals.append(
             {
                 "id": g.id,
@@ -210,7 +217,7 @@ def intelligence(
     timeline.sort(key=lambda x: (x["date"], x["id"]), reverse=True)
 
     reviews = _latest_reviews(db, child.id)
-    insights = _insights(rec, per, evidence_days)
+    insights = _insights(rec, per, evidence_days, lang)
     for i in insights:
         i["review"] = _review_out(reviews.get(i["key"]), _refs(i))
 
@@ -238,14 +245,19 @@ def intelligence(
         "evidence_days": evidence_days,
         "completion": comp,
         "series": an.buckets(rec.acts, per),
-        "overdue": an.overdue(rec.acts, t),
-        "comparison": an.compare(rec.acts, rec.obs, rec.miles, per) if compare else None,
+        "overdue": an.overdue(rec.acts, t, lang),
+        "comparison": _localized_comparison(an.compare(rec.acts, rec.obs, rec.miles, per), lang) if compare else None,
         "goals": goals,
         "timeline": timeline,
         "insights": insights,
-        "definitions": DEFINITIONS,
-        "notice": NOTICE,
-        "ai": {"configured": status.configured, "provider": status.provider, "is_ai": status.is_ai, "message": status.message},
+        "definitions": {k: i18n.tr(lang, v) for k, v in DEFINITIONS.items()},
+        "notice": i18n.tr(lang, NOTICE),
+        "ai": {
+            "configured": status.configured,
+            "provider": status.provider,
+            "is_ai": status.is_ai,
+            "message": i18n.tr(lang, status.message),
+        },
     }
 
 
@@ -328,7 +340,13 @@ class DraftIn(In):
 
 
 @router.post("/children/{child_id}/drafts")
-def make_draft(child_id: int, data: DraftIn, p: Principal = Depends(require_roles("specialist")), db: Session = Depends(get_db)):
+def make_draft(
+    request: Request,
+    child_id: int,
+    data: DraftIn,
+    p: Principal = Depends(require_roles("specialist")),
+    db: Session = Depends(get_db),
+):
     """Generate a DRAFT. It is returned, not stored; a specialist must edit and approve it before it is saved."""
     child = child_for(db, p, child_id)
     per = _period(data.period_from, data.period_to)
@@ -375,7 +393,9 @@ def make_draft(child_id: int, data: DraftIn, p: Principal = Depends(require_role
         detail={"kind": data.kind, "provider": draft.provider, "observations": len(selected)},
     )
     db.commit()
-    return draft.as_dict()
+    out = draft.as_dict()
+    out["label"] = i18n.tr(i18n.request_language(request), out["label"])
+    return out
 
 
 class ApproveIn(In):

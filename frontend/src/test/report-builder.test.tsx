@@ -5,67 +5,11 @@ import ReportsPage from "@/app/(app)/cases/[id]/reports/page";
 import ReportBuilderPage from "@/app/(app)/cases/[id]/reports/[reportId]/page";
 import { AuthProvider } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
-import type { ReportDetail, ReportMeta } from "@/lib/types";
+import type { ReportMeta } from "@/lib/types";
 import { authRoutes, fail, meOf, mockApi, ok } from "./fakeApi";
+import { detail } from "./fixtures-reports";
 import { nav, router } from "./setup";
 
-const snapshot: ReportDetail["snapshot"] = {
-  generated_at: "2026-12-09T10:00:00+00:00",
-  period: { from: "2026-11-12", to: "2026-12-09", days: 28 },
-  evidence_days: 21,
-  fingerprint: "abc",
-  activity: {
-    basis: "calculated",
-    completion: { due: 10, completed: 6, completed_on_time: 5, completed_late: 1, completed_after_period: 0, not_completed: 4, completed_without_timestamp: 0, completion_rate: 0.6, evidence: { due: [] } },
-    overdue_count: 2,
-    overdue_as_of: "2026-12-09",
-    incomplete_in_period: [{ kind: "activity", id: 9, ref: "activity:9", date: "2026-12-01", label: "Reading aloud (due 2026-12-01, pending)" }],
-    comparison: null,
-  },
-  goals: [
-    { id: 5, title: "Uses a visual schedule", status: "in_progress", baseline: null, target: "Moves between activities", review_date: null, review_reason: null, recent_evidence: 2, last_evidence: "2026-12-05", activities_due: 4, activities_completed: 3 },
-    { id: 6, title: "Internal-only goal", status: "in_progress", baseline: "b", target: "t", review_date: null, review_reason: null, recent_evidence: 0, last_evidence: null, activities_due: 0, activities_completed: 0 },
-  ],
-  observations: [{ id: 3, ref: "observation:3", date: "2026-12-05", goal_id: 5, text: "Moved to snack with the schedule.", follow_up: null }],
-  milestones: [],
-  insights: [
-    {
-      key: "theme:schedule",
-      type: "repeated_theme",
-      title: "“schedule” appears in 3 of 4 observations",
-      summary: "The word appears in 3 observations.",
-      caveat: "A recurring word is a prompt to re-read the notes.",
-      evidence: [{ kind: "observation", id: 3, ref: "observation:3", date: "2026-12-05", label: "Moved to snack" }],
-      review: { reviewed_by: "Aigerim Sadykova", reviewed_at: "2026-12-09T09:00:00+00:00", interpretation: "Matches the new schedule.", follow_up: null, follow_up_due: null, follow_up_done: false, changed_since_review: false },
-    },
-  ],
-  unreviewed_insight_count: 2,
-  missing: [{ code: "goal_no_recent_evidence", title: "No recent records for goal “Internal-only goal”", summary: "No record in 21 days.", evidence: [] }],
-  limitations: [{ code: "no_diagnosis", text: "This report contains no diagnosis, assessment or treatment recommendation." }],
-};
-const detail = (over: Partial<ReportDetail> = {}): ReportDetail => ({
-  id: 7,
-  child_id: 4,
-  title: "Support report",
-  status: "draft",
-  period: { from: "2026-11-12", to: "2026-12-09" },
-  created_by: "Aigerim Sadykova",
-  created_at: "2026-12-09T10:00:00+00:00",
-  updated_at: "2026-12-09T10:00:00+00:00",
-  approved_by: null,
-  approved_at: null,
-  shared_with_family: false,
-  shared_at: null,
-  child: { id: 4, case_code: "BRG-0001", display_name: "Learner A" },
-  evidence_days: 21,
-  selection: { goal_ids: [5, 6], observation_ids: [3], milestone_ids: [], insight_keys: ["theme:schedule"] },
-  snapshot,
-  edits: { interpretation: null, limitations_note: null, family_summary: null, goal_texts: {}, follow_ups: [] },
-  family_preview: { title: "Support report", period: { from: "2026-11-12", to: "2026-12-09" }, approved_at: "", approved_by: "A", summary: null, activity: { due: 10, completed: 6, completion_rate: 0.6 }, goals: [{ id: 5, title: "Uses a visual schedule", status: "in_progress", activities_due: 4, activities_completed: 3, summary: null }], follow_ups: [], limitations: [] },
-  can_edit: true,
-  stale: false,
-  ...over,
-});
 const wrap = (ui: React.ReactNode) => render(<AuthProvider><I18nProvider>{ui}</I18nProvider></AuthProvider>);
 beforeEach(() => {
   nav.params = { id: "4", reportId: "7" };

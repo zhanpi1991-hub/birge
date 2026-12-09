@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { ACTIVITY_STATUS_LABEL, fmtDate, fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+import type { Key } from "@/locales/en";
 import type { Activity, Goal, UserBrief } from "@/lib/types";
 import { Alert, Badge, Button, EmptyState, ModalForm, SelectField, TextArea, TextField, activityTone } from "./ui";
 
@@ -20,6 +22,7 @@ export function ActivityList({
   editContext?: { people: UserBrief[]; goals: Goal[] };
 }) {
   const { me } = useAuth();
+  const { t } = useI18n();
   const [feedbackFor, setFeedbackFor] = useState<Activity | null>(null);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +38,7 @@ export function ActivityList({
   }
 
   if (!activities.length)
-    return <EmptyState title="No activities match" hint="Activities assigned to families and specialists appear here." />;
+    return <EmptyState title={t("act.noMatch")} hint={t("act.noMatchHint")} />;
 
   return (
     <div className="space-y-3">
@@ -51,19 +54,19 @@ export function ActivityList({
                   <h3 className="font-medium">{a.title}</h3>
                   <p className="mt-0.5 text-xs text-ink-faint">
                     {showCase && <>{a.child_code} · </>}
-                    {a.assignee ? `Assigned to ${a.assignee.full_name}` : "Unassigned"} · Due {fmtDate(a.due_date)}
-                    {a.goal_title && <> · Goal: {a.goal_title}</>}
+                    {a.assignee ? t("act.assignedTo", { name: a.assignee.full_name }) : t("act.unassigned")} · {t("act.due", { date: fmtDate(a.due_date) })}
+                    {a.goal_title && <> · {t("act.goal", { title: a.goal_title })}</>}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {a.is_overdue && <Badge tone="bad">Overdue</Badge>}
-                  <Badge tone={activityTone(a.status)}>{ACTIVITY_STATUS_LABEL[a.status]}</Badge>
+                  {a.is_overdue && <Badge tone="bad">{t("act.overdue")}</Badge>}
+                  <Badge tone={activityTone(a.status)}>{t(`status.activity.${a.status}`)}</Badge>
                 </div>
               </div>
               {a.instructions && <p className="mt-2 whitespace-pre-line text-sm text-ink-soft">{a.instructions}</p>}
-              {a.completed_at && <p className="mt-2 text-xs text-ok-fg">Completed {fmtDateTime(a.completed_at)}</p>}
+              {a.completed_at && <p className="mt-2 text-xs text-ok-fg">{t("act.completedAt", { when: fmtDateTime(a.completed_at) })}</p>}
               {a.feedback.length > 0 && (
-                <ul className="mt-3 space-y-2 border-t border-line pt-3" aria-label="Feedback">
+                <ul className="mt-3 space-y-2 border-t border-line pt-3" aria-label={t("act.feedback")}>
                   {a.feedback.map((f) => (
                     <li key={f.id} className="text-sm">
                       <span className="font-medium">{f.author.full_name}</span>
@@ -75,23 +78,23 @@ export function ActivityList({
               )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {mine && open && (
-                  <Button onClick={() => act(a, "complete")} aria-label={`Mark "${a.title}" as completed`}>
-                    Mark completed
+                  <Button onClick={() => act(a, "complete")} aria-label={t("act.markDoneNamed", { title: a.title })}>
+                    {t("act.markDone")}
                   </Button>
                 )}
                 {mine && a.status === "completed" && (
-                  <Button variant="secondary" onClick={() => act(a, "reopen")} aria-label={`Reopen "${a.title}"`}>
-                    Reopen
+                  <Button variant="secondary" onClick={() => act(a, "reopen")} aria-label={t("act.reopenNamed", { title: a.title })}>
+                    {t("act.reopen")}
                   </Button>
                 )}
                 {me?.role !== "admin" && a.status !== "cancelled" && (
-                  <Button variant="secondary" onClick={() => setFeedbackFor(a)} aria-label={`Add feedback to "${a.title}"`}>
-                    Add feedback
+                  <Button variant="secondary" onClick={() => setFeedbackFor(a)} aria-label={t("act.addFeedbackNamed", { title: a.title })}>
+                    {t("act.addFeedback")}
                   </Button>
                 )}
                 {me?.role === "specialist" && editContext && (
-                  <Button variant="ghost" onClick={() => setEditing(a)} aria-label={`Edit "${a.title}"`}>
-                    Edit
+                  <Button variant="ghost" onClick={() => setEditing(a)} aria-label={t("act.editNamed", { title: a.title })}>
+                    {t("ui.edit")}
                   </Button>
                 )}
               </div>
@@ -106,18 +109,19 @@ export function ActivityList({
 }
 
 function FeedbackForm({ activity, onClose, onDone }: { activity: Activity; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
   const [content, setContent] = useState("");
   return (
     <ModalForm
-      title={`Feedback: ${activity.title}`}
-      submitLabel="Submit feedback"
+      title={t("act.fb.title", { title: activity.title })}
+      submitLabel={t("act.fb.submit")}
       onClose={onClose}
       onSubmit={async () => {
         await api(`/activities/${activity.id}/feedback`, { method: "POST", body: { content } });
         onDone();
       }}
     >
-      <TextArea label="How did it go?" required maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} hint="Describe what you observed. This is shared with the support team." />
+      <TextArea label={t("act.fb.how")} required maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} hint={t("act.fb.hint")} />
     </ModalForm>
   );
 }
@@ -138,6 +142,7 @@ export function ActivityForm({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { t } = useI18n();
   const editing = !!activity;
   const [f, setF] = useState({
     title: activity?.title ?? "",
@@ -150,8 +155,8 @@ export function ActivityForm({
   const people_ = activity?.assignee && !people.some((p) => p.id === activity.assignee!.id) ? [...people, activity.assignee] : people;
   return (
     <ModalForm
-      title={editing ? "Edit activity" : "New activity"}
-      submitLabel={editing ? "Save changes" : "Create activity"}
+      title={editing ? t("act.form.edit") : t("act.form.new")}
+      submitLabel={editing ? t("act.form.save") : t("act.form.create")}
       onClose={onClose}
       wide
       onSubmit={async () => {
@@ -168,17 +173,17 @@ export function ActivityForm({
         onDone();
       }}
     >
-      <TextField label="Title" required maxLength={200} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-      <TextArea label="Instructions" maxLength={4000} value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} hint="Clear, practical steps for the person responsible." />
+      <TextField label={t("act.form.title")} required maxLength={200} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      <TextArea label={t("act.form.instructions")} maxLength={4000} value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} hint={t("act.form.instructionsHint")} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField label="Related goal" value={f.goal_id} onChange={(e) => setF({ ...f, goal_id: e.target.value })}
-          options={[{ value: "", label: "No specific goal" }, ...goals.map((g) => ({ value: String(g.id), label: g.title }))]} />
-        <SelectField label="Assigned to" value={f.assignee_id} onChange={(e) => setF({ ...f, assignee_id: e.target.value })}
-          options={[{ value: "", label: "Unassigned" }, ...people_.map((p) => ({ value: String(p.id), label: p.full_name }))]} />
-        <TextField label="Due date" type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} />
+        <SelectField label={t("act.form.goal")} value={f.goal_id} onChange={(e) => setF({ ...f, goal_id: e.target.value })}
+          options={[{ value: "", label: t("act.form.noGoal") }, ...goals.map((g) => ({ value: String(g.id), label: g.title }))]} />
+        <SelectField label={t("act.form.assignee")} value={f.assignee_id} onChange={(e) => setF({ ...f, assignee_id: e.target.value })}
+          options={[{ value: "", label: t("act.unassigned") }, ...people_.map((p) => ({ value: String(p.id), label: p.full_name }))]} />
+        <TextField label={t("act.form.dueDate")} type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} />
         {editing && activity!.status !== "completed" && (
-          <SelectField label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as typeof f.status })}
-            options={["pending", "in_progress", "cancelled"].map((s) => ({ value: s, label: ACTIVITY_STATUS_LABEL[s] }))} />
+          <SelectField label={t("act.form.status")} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as typeof f.status })}
+            options={["pending", "in_progress", "cancelled"].map((s) => ({ value: s, label: t(`status.activity.${s}` as Key) }))} />
         )}
       </div>
     </ModalForm>

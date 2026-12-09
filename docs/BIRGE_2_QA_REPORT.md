@@ -39,6 +39,8 @@ Not clean, and not part of this milestone: Ruff on `alembic/env.py` and migratio
 
 ## Release blockers (deferred, required before release)
 
+> **Update:** items 1 and 3 below were addressed in the final section of this report (adult-page localization and the `CHILD_SPACE`, `AI_SAFETY`, `LOCALIZATION` docs). Items 2 and 4 remain. The statements in earlier sections that the Intelligence and report pages are "English only" are historical; see the final section.
+
 1. **Adult-page Russian and Kazakh localization is incomplete and is a release requirement.** Translated: sign-in, app shell and navigation, demo switcher, Child Space, Milo, help-request inbox, API errors. **Still English only:** dashboard, cases list, case detail and all its tabs (plan, activities, observations, consent, progress), report, activities, people, audit log, shared UI defaults ("Try again", "Loading…"), and status/label maps.
 2. Native-speaker review of every ru/kk string.
 3. Phases 4–6 (specialist analytics, report builder, Parent Hub) and the remaining docs (`CHILD_SPACE`, `AI_SAFETY`, `ANALYTICS_AND_REPORTS`, `LOCALIZATION`) are not written.
@@ -162,3 +164,58 @@ report (51 due, 44 completed, 7 not completed, 3 overdue) match the Intelligence
 * Seeded report text and parent messages are in English although the hub is translated.
 * Pre-existing, unchanged: `alembic upgrade head` has not been run on the real `backend/birge.db` (needs a backup first);
   pre-existing Ruff findings in older migrations; Phase-4 thresholds were chosen without specialist input.
+
+---
+
+# Adult-page localization (en/ru/kk), documentation and final verification
+
+Docs written in this step: [CHILD_SPACE.md](CHILD_SPACE.md), [AI_SAFETY.md](AI_SAFETY.md), [LOCALIZATION.md](LOCALIZATION.md). They describe the implemented, rule-based behaviour only; no LLM, clinical validation, legal compliance, native review or production readiness is claimed anywhere. Nothing is pushed or deployed.
+
+## Implemented in this step
+* Every adult page now uses the shared dictionaries (`frontend/src/locales`): dashboard, cases list and new-case form, case overview and manage-team dialog, all case tabs (plan and goals, milestones, activities, observations, progress, consent, family messages), Specialist Intelligence (charts, insights, review dialog, drafts), report list and report builder (including approval and sharing dialogs), print summary, activities, people, audit, app shell, shared UI (loading, retry, modal, tabs), and API error fallbacks. About 880 keys in total.
+* Status, consent and audit-action codes are mapped to keys centrally (`lib/format.ts`).
+* Server-built sentences (dashboard events and review reasons, progress notice, insight titles/summaries/caveats, evidence labels, definitions, notices, AI-status message, comparison note, draft label) follow `Accept-Language` through `app/i18n.py` and `app/narrative_catalog.py`. Numbers, keys and evidence references do not change with language.
+* Report snapshots stay language-independent on purpose (their fingerprint decides staleness), so report content is translated on the frontend from codes and the frozen free text stays as written.
+* Adult pages show a visible "draft translation, not reviewed by a native speaker" notice whenever the language is not English.
+* Language switching remounts the page (no stale-language content); the account preference is saved to the account and wins on sign-in.
+
+## Automated results (final run)
+| Check | Result |
+|---|---|
+| Backend `pytest` (full suite) | **249 passed**, 0 failed (241 before, plus 8 new) |
+| Backend Ruff check / format on `app` and `tests` | clean / clean |
+| Frontend Vitest (full suite) | **98 passed** in 11 files (73 before; 25 new in `adult-localization.test.tsx`) |
+| `tsc --noEmit`, ESLint | clean, clean (0 warnings) |
+| `next build` (production build used by the demo scripts) | compiles; all routes built |
+| Original `backend/birge.db` | SHA-256 `70efc7cb…8b30`, identical before and after; still at migration 0002; `alembic upgrade head` was NOT run on it |
+
+Ruff over the whole backend directory (`ruff check .`) still reports the pre-existing findings in `alembic/env.py` and migrations 0001/0002. The frontend has no Prettier configuration or format script; formatting is not enforced there (running Prettier unconfigured would reformat 58 existing files, so it was not run).
+
+New tests: `adult-localization.test.tsx` renders every adult route in ru and kk and fails if any English dictionary sentence of three or more words appears (visible text, aria-labels, placeholders, titles); checks that every `t("…")` key used in source exists, that no ru/kk string equals the English one (except an allow-list), and that dynamic key families are complete. `test_server_localization.py` (8) checks that template translations exist with matching placeholders, that intelligence/dashboard/progress text follows `Accept-Language` while structure, numbers and evidence references stay identical, that review keys do not depend on language, and that the "not AI-generated" statement survives translation.
+
+## Browser verification (isolated demo database, production build, synthetic data)
+Run on `backend/demo.db` only (API :8001, web :3001); stopped afterwards.
+* **Specialist (ru):** dashboard, case page, Intelligence, reports list, print summary, activities: no raw keys; the only English text left is seeded user content (observations, goal and task titles, the report title "Working draft (private)", the organization name). Draft-translation notice visible.
+* **Administrator (kk):** dashboard, people, audit, cases: no raw keys and no English sentences.
+* **Parent (kk):** Parent Hub with its own draft-translation notice; **child (ru):** Child Space home, Milo "what now" returns the Russian template with the child's own task, a Russian distress phrase gets the trusted-adult route and `offer_help`.
+* **375 px:** no horizontal overflow on the parent hub, specialist dashboard, case page, Intelligence, reports list and activities; child home laid out correctly with the bottom navigation.
+* Not every adult route was clicked through by hand in every language and role: the full route-by-language matrix (including all case tabs, dialogs, and the English-leak check) is covered by the automated test above; the browser pass above was a sample.
+* The complete Child → Specialist → Parent flow, consent withdrawal and report-sharing revocation are covered by existing automated tests that still pass (`test_child_to_specialist_to_report_to_parent`, `test_withdrawing_*`, `test_sharing_can_be_withdrawn_and_is_audited`, `test_draft_and_unshared_reports_are_invisible_to_parents_until_shared`, and the Child Space lock-out tests). They were not re-driven by hand in the browser in this step; the earlier phase's browser pass of sharing and unsharing is recorded above.
+
+## Known limitations (this step)
+* **Not translated:** specialist- and parent-written free text; seeded demo content; the body of deterministic drafts and text frozen in report snapshots (a note on the page says so); `app/layout.tsx` metadata; some unexpected API validation details; native browser widgets.
+* **Not guaranteed by the leak test:** it only finds strings that exist in the dictionaries. A string hard-coded in a component and never added to a dictionary is not detected automatically; one such pass was made manually by scanning the rendered pages above, which is not exhaustive.
+* Kazakh dates from the browser's Intl data render with unusual month abbreviations (e.g. "М12 9") on some builds; this needs native review.
+* Kazakh sentences with inserted names or numbers cannot inflect the inserted word.
+* Screen-reader testing, real-device testing and usability testing with children, parents or specialists have not been done.
+* PostgreSQL remains untested.
+
+## Items requiring native-speaker review
+All `ru.ts` / `kk.ts` strings (consent, privacy, withdrawal and sharing wording first); `app/narrative_catalog.py` and templates in `app/i18n.py`; Milo replies, disclosure and keyword lists; terminology consistency; Kazakh inflection and date formatting. Full list: [LOCALIZATION.md](LOCALIZATION.md).
+
+## Production migration prerequisites (none of this has been done)
+1. Back up `backend/birge.db` (and verify the copy). The real database is at migration **0002**; **0003–0006 are pending** and all are additive.
+2. Rehearse on a copy: `alembic upgrade head`, `alembic check`, `PRAGMA integrity_check`, and the downgrade/upgrade round trip.
+3. Only then run `alembic upgrade head` on the real database, in a maintenance window, and keep the backup.
+4. Decide on PostgreSQL for any multi-user deployment (untested here) and set a real `BIRGE_SECRET_KEY`; demo mode (`BIRGE_DEMO_MODE`) must be off.
+5. Native review of ru/kk text, an independent security and privacy review, legal review for Kazakhstan, and a safeguarding procedure for help requests are required before real children's data is used.

@@ -42,7 +42,7 @@ export const ROLE_KEY: Record<Role, Key> = {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { me, loading, logout } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const router = useRouter();
   const path = usePathname();
 
@@ -100,6 +100,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="md:hidden"><DemoSwitcher variant="bar" /></div>
         <main id="main" className="mx-auto max-w-6xl px-4 py-8 md:px-8">
+          {lang !== "en" && !path.startsWith("/family") && (
+            <p role="note" className="no-print mb-4 rounded-lg bg-info-bg px-3 py-2 text-xs text-info-fg">{t("ui.draftTranslation")}</p>
+          )}
           {children}
         </main>
       </div>

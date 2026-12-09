@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import audit, progress
+from app import audit, i18n, progress
 from app.access import (
     Principal,
     accessible_child_ids,
@@ -28,7 +28,7 @@ router = APIRouter(tags=["insights"])
 
 
 @router.get("/dashboard")
-def get_dashboard(p: Principal = Depends(require_roles("admin", "specialist")), db: Session = Depends(get_db)):
+def get_dashboard(request: Request, p: Principal = Depends(require_roles("admin", "specialist")), db: Session = Depends(get_db)):
     child_ids = list(db.scalars(accessible_child_ids(db, p)))
     if p.role == "admin":
         n_spec = (
@@ -48,15 +48,17 @@ def get_dashboard(p: Principal = Depends(require_roles("admin", "specialist")), 
             )
             or 0
         )
-    data = progress.dashboard(db, child_ids, n_spec, today())
+    data = progress.dashboard(db, child_ids, n_spec, today(), i18n.request_language(request))
     data["scope"] = "organization" if p.role == "admin" else "assigned_cases"
     return data
 
 
 @router.get("/children/{child_id}/progress")
-def get_progress(child_id: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+def get_progress(child_id: int, request: Request, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     child = child_for(db, p, child_id)
-    return progress.child_progress(db, child, today(), "parent" if p.role == "parent" else "staff")
+    return progress.child_progress(
+        db, child, today(), "parent" if p.role == "parent" else "staff", i18n.request_language(request)
+    )
 
 
 @router.get("/children/{child_id}/report")

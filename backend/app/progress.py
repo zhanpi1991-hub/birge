@@ -14,6 +14,7 @@ from datetime import date, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.i18n import tr
 from app.models import (
     Activity,
     ActivityFeedback,
@@ -28,6 +29,12 @@ OPEN_STATUSES = ("pending", "in_progress")
 CLOSED_GOAL_STATUSES = ("milestone_reached", "discontinued")
 REVIEW_WINDOW_DAYS = 14
 ALMATY = timezone(timedelta(hours=5))  # Kazakhstan calendar used for "today" and week buckets
+
+
+PROGRESS_NOTICE = (
+    "Task completion shows what has been done. Milestone status reflects only what a "
+    "specialist has documented. Neither is a clinical assessment."
+)
 
 
 def is_overdue(a: Activity, today: date) -> bool:
@@ -48,13 +55,13 @@ def task_stats(activities: list[Activity], today: date) -> dict:
     }
 
 
-def goal_review_reason(g: Goal, today: date) -> str | None:
+def goal_review_reason(g: Goal, today: date, lang: str = "en") -> str | None:
     if g.status in CLOSED_GOAL_STATUSES:
         return None
     if g.status == "needs_review":
-        return "Flagged for review by specialist"
+        return tr(lang, "Flagged for review by specialist")
     if g.review_date and g.review_date <= today:
-        return "Review date reached"
+        return tr(lang, "Review date reached")
     return None
 
 
@@ -66,7 +73,7 @@ def _week_start(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def child_progress(db: Session, child: ChildProfile, today: date, audience: str = "staff") -> dict:
+def child_progress(db: Session, child: ChildProfile, today: date, audience: str = "staff", lang: str = "en") -> dict:
     parent_view = audience == "parent"
     plan_stmt = (
         select(SupportPlan)
@@ -123,14 +130,26 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
             {
                 "type": "milestone",
                 "at": m.recorded_at,
-                "text": f"Milestone documented: {next(g.title for g in goals if g.id == m.goal_id)}",
+                "text": tr(lang, "Milestone documented: {title}", title=next(g.title for g in goals if g.id == m.goal_id)),
             }
         )
     for a in activities:
         if a.status == "completed" and a.completed_at:
-            events.append({"type": "activity_completed", "at": a.completed_at, "text": f"Activity completed: {a.title}"})
+            events.append(
+                {
+                    "type": "activity_completed",
+                    "at": a.completed_at,
+                    "text": tr(lang, "Activity completed: {title}", title=a.title),
+                }
+            )
         for f in a.feedback:
-            events.append({"type": "feedback", "at": f.created_at, "text": f"Feedback from {f.author.full_name} on: {a.title}"})
+            events.append(
+                {
+                    "type": "feedback",
+                    "at": f.created_at,
+                    "text": tr(lang, "Feedback from {name} on: {title}", name=f.author.full_name, title=a.title),
+                }
+            )
     obs_count = None
     if not parent_view:
         obs = list(
@@ -146,7 +165,7 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
                 {
                     "type": "observation",
                     "at": o.created_at,
-                    "text": f"Session observation recorded ({o.session_date.isoformat()})",
+                    "text": tr(lang, "Session observation recorded ({date})", date=o.session_date.isoformat()),
                 }
             )
     events.sort(key=lambda e: e["at"], reverse=True)
@@ -165,14 +184,11 @@ def child_progress(db: Session, child: ChildProfile, today: date, audience: str 
         "weekly_completions": weekly,
         "observation_count": obs_count,
         "recent_changes": events[:10],
-        "notice": (
-            "Task completion shows what has been done. Milestone status reflects only what a "
-            "specialist has documented. Neither is a clinical assessment."
-        ),
+        "notice": tr(lang, PROGRESS_NOTICE),
     }
 
 
-def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: date) -> dict:
+def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: date, lang: str = "en") -> dict:
     children = list(db.scalars(select(ChildProfile).where(ChildProfile.id.in_(child_ids)))) if child_ids else []
     active_ids = [c.id for c in children if c.status == "active"]
     plans = (
@@ -195,11 +211,17 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
     for p in active_plans:
         reasons = []
         if plan_review_due(p, today):
-            reasons.append(f"Plan review {'overdue' if p.review_date < today else 'due'} {p.review_date.isoformat()}")
+            reasons.append(
+                tr(
+                    lang,
+                    "Plan review overdue {date}" if p.review_date < today else "Plan review due {date}",
+                    date=p.review_date.isoformat(),
+                )
+            )
         for g in p.goals:
-            r = goal_review_reason(g, today)
+            r = goal_review_reason(g, today, lang)
             if r:
-                reasons.append(f"Goal '{g.title}': {r}")
+                reasons.append(tr(lang, "Goal '{title}': {reason}", title=g.title, reason=r))
         if reasons and p.child_id in child_by_id:
             c = child_by_id[p.child_id]
             entry = review.setdefault(
@@ -223,7 +245,7 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
                     "type": "milestone",
                     "at": m.recorded_at,
                     "case_code": child_by_id[m.goal.plan.child_id].case_code,
-                    "text": f"Milestone documented for '{m.goal.title}'",
+                    "text": tr(lang, "Milestone documented for '{title}'", title=m.goal.title),
                 }
             )
         for a in db.scalars(
@@ -239,7 +261,7 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
                     "type": "activity_completed",
                     "at": a.completed_at,
                     "case_code": child_by_id[a.plan.child_id].case_code,
-                    "text": f"Activity completed: {a.title}",
+                    "text": tr(lang, "Activity completed: {title}", title=a.title),
                 }
             )
         for f in db.scalars(
@@ -256,7 +278,7 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
                     "type": "feedback",
                     "at": f.created_at,
                     "case_code": child_by_id[f.activity.plan.child_id].case_code,
-                    "text": f"Feedback from {f.author.full_name}: {f.activity.title}",
+                    "text": tr(lang, "Feedback from {name}: {title}", name=f.author.full_name, title=f.activity.title),
                 }
             )
         for o in db.scalars(
@@ -270,7 +292,7 @@ def dashboard(db: Session, child_ids: list[int], specialist_count: int, today: d
                     "type": "observation",
                     "at": o.created_at,
                     "case_code": child_by_id[o.child_id].case_code,
-                    "text": f"Session observation recorded ({o.session_date.isoformat()})",
+                    "text": tr(lang, "Session observation recorded ({date})", date=o.session_date.isoformat()),
                 }
             )
     recent.sort(key=lambda e: e["at"], reverse=True)

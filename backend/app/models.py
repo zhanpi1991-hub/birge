@@ -353,3 +353,26 @@ class ReportNote(TimestampMixin, Base):
     shared_with_parent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     approved_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     approved_by: Mapped[User] = relationship()
+
+
+class InsightReview(Base):
+    """A specialist's review of one calculated insight. Append-only: the latest review per (child, insight_key) wins.
+
+    Reviewing records an interpretation and an optional follow-up. It never changes goals, plans or activities.
+    """
+
+    __tablename__ = "insight_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    insight_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    insight_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    period_from: Mapped[date] = mapped_column(Date, nullable=False)
+    period_to: Mapped[date] = mapped_column(Date, nullable=False)
+    evidence_ids: Mapped[list] = mapped_column(JSON, nullable=False)  # server-computed snapshot, e.g. ["observation:4"]
+    interpretation: Mapped[str | None] = mapped_column(Text)
+    follow_up: Mapped[str | None] = mapped_column(Text)
+    follow_up_due: Mapped[date | None] = mapped_column(Date)
+    follow_up_done_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reviewed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    reviewed_by: Mapped[User] = relationship()

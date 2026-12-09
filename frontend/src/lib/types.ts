@@ -294,3 +294,117 @@ export interface HelpRequestItem {
   acknowledged_at: string | null;
   resolved_at: string | null;
 }
+
+// ---- Specialist Intelligence (calculated from records; never a diagnosis)
+export interface EvidenceItem {
+  kind: "observation" | "activity" | "goal" | "milestone" | "plan";
+  id: number;
+  ref: string;
+  date: string | null;
+  label: string;
+}
+export interface InsightReviewOut {
+  id: number;
+  reviewed_by: string;
+  reviewed_at: string;
+  period_from: string;
+  period_to: string;
+  interpretation: string | null;
+  follow_up: string | null;
+  follow_up_due: string | null;
+  follow_up_done: boolean;
+  changed_since_review: boolean;
+}
+export interface Insight {
+  key: string;
+  type: "repeated_theme" | "frequently_incomplete" | "activity_change" | "insufficient_evidence" | "data_gap";
+  title: string;
+  summary: string;
+  period: { from: string; to: string };
+  metric: Record<string, number> | null;
+  evidence: EvidenceItem[];
+  caveat: string;
+  review: InsightReviewOut | null;
+}
+export interface CompletionMetrics {
+  due: number;
+  completed: number;
+  completed_on_time: number;
+  completed_late: number;
+  completed_after_period: number;
+  not_completed: number;
+  completed_without_timestamp: number;
+  completion_rate: number | null;
+  evidence: { due: EvidenceItem[] };
+}
+export interface SeriesPoint {
+  start: string;
+  end: string;
+  due: number;
+  completed: number;
+}
+export interface PeriodSummary {
+  from: string;
+  to: string;
+  due: number;
+  completed: number;
+  completion_rate: number | null;
+  observations: number;
+  milestone_entries: number;
+}
+export interface IntelGoal {
+  id: number;
+  title: string;
+  status: string;
+  review_date: string | null;
+  review_reason: string | null;
+  recent_evidence: number;
+  last_evidence: string | null;
+  has_recent_evidence: boolean;
+  milestones_in_period: { id: number; status: string; date: string; note: string }[];
+}
+export interface TimelineItem {
+  kind: "observation" | "milestone";
+  id: number;
+  ref: string;
+  date: string;
+  goal_id: number | null;
+  text: string;
+  follow_up: string | null;
+  status?: string;
+}
+export interface Intelligence {
+  child: { id: number; case_code: string; display_name: string };
+  as_of: string;
+  period: { from: string; to: string; days: number };
+  previous_period: { from: string; to: string; days: number };
+  evidence_days: number;
+  completion: CompletionMetrics;
+  series: { granularity: "day" | "week"; points: SeriesPoint[] };
+  overdue: { as_of: string; count: number; bands: Record<string, number>; items: (EvidenceItem & { days_overdue: number; goal_id: number | null })[] };
+  comparison: {
+    current: PeriodSummary;
+    previous: PeriodSummary;
+    completion_rate_difference: number | null;
+    small_numbers: boolean;
+    note: string;
+  } | null;
+  goals: IntelGoal[];
+  timeline: TimelineItem[];
+  insights: Insight[];
+  definitions: Record<string, string>;
+  notice: string;
+  ai: { configured: boolean; provider: string; is_ai: boolean; message: string };
+}
+export interface Draft {
+  kind: "summary" | "report_section" | "review_questions";
+  title: string;
+  text: string;
+  items: string[];
+  label: string;
+  provider: string;
+  is_ai: boolean;
+  requires_approval: boolean;
+  period: { from: string; to: string };
+  evidence: EvidenceItem[];
+}

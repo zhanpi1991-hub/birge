@@ -7,7 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import i18n
 from app.config import DEV_SECRET, get_settings
-from app.routers import activities, auth, child, children, demo, family, insights, plans, users
+from app.routers import activities, auth, child, children, demo, family, insights, intelligence, plans, users
 
 
 def create_app() -> FastAPI:
@@ -96,7 +96,7 @@ def create_app() -> FastAPI:
     def health():
         return {"status": "ok"}
 
-    for r in (auth, users, children, plans, activities, insights, child, family, demo):
+    for r in (auth, users, children, plans, activities, insights, child, family, demo, intelligence):
         app.include_router(r.router, prefix="/api")
     return app
 

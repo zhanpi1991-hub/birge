@@ -47,7 +47,7 @@ export default function CasePage() {
           <PageHeader
             title={`${c.case_code} · ${c.display_name}`}
             subtitle={<>{c.age_range ? `Age ${c.age_range} · ` : ""}<Badge tone={c.status === "active" ? "ok" : "neutral"}>{CASE_STATUS_LABEL[c.status]}</Badge></>}
-            actions={role !== "parent" && <Link href={`/cases/${c.id}/report`} className="inline-flex items-center rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium hover:bg-canvas">Generate report</Link>}
+            actions={role !== "parent" && (<div className="flex gap-2"><Link href={`/cases/${c.id}/intelligence`} className="inline-flex items-center rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium hover:bg-canvas">Intelligence</Link><Link href={`/cases/${c.id}/report`} className="inline-flex items-center rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium hover:bg-canvas">Generate report</Link></div>)}
           />
           {role === "parent" && !portalOk && (
             <div className="mb-5"><Alert tone="warn">Your consent for portal access has not been granted, so the plan is hidden. Review and grant consent in the Consent tab.</Alert></div>

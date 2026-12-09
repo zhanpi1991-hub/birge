@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     trusted_proxies: str = "127.0.0.1,::1"
     # Explicit demo mode: enables the role switcher for the synthetic demo accounts. Never allowed in production.
     demo_mode: bool = False
+    # AI drafting provider for specialist drafts. Empty (default) = none: drafts are assembled by fixed rules.
+    # No external provider adapter ships with BIRGE; see app/ai_service.py and docs/ANALYTICS_AND_REPORTS.md.
+    ai_provider: str = ""
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Optional fixed date (YYYY-MM-DD) used by the seed script for reproducible demos.
     seed_reference_date: str | None = None

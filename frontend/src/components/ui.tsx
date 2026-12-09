@@ -84,11 +84,13 @@ export function Button({
 /* ------------------------------------------------------------------ layout bits */
 export function Card({
   title,
+  description,
   action,
   children,
   className,
 }: {
   title?: React.ReactNode;
+  description?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -97,7 +99,10 @@ export function Card({
     <section className={cx("rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-ink">{title}</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-ink">{title}</h2>
+            {description && <p className="mt-0.5 text-xs text-ink-soft">{description}</p>}
+          </div>
           {action}
         </header>
       )}

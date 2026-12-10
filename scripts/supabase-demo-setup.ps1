@@ -11,7 +11,7 @@
 param([switch]$Apply)
 $ErrorActionPreference = "Stop"
 $ProjectRef = "yipzqqvcsdormifnlwzm"
-$backend = Join-Path $PSScriptRoot "..\backend"
+$backend = (Resolve-Path (Join-Path $PSScriptRoot "..\backend")).Path
 $py = Join-Path $backend ".venv\Scripts\python.exe"
 if (-not (Test-Path $py)) { throw "backend\.venv not found. Create it and run: pip install -r requirements.txt" }
 
@@ -46,15 +46,9 @@ try {
     Write-Host "Target validated: Supabase pooler, project $ProjectRef, database postgres." -ForegroundColor Green
     if ($raw -notmatch 'sslmode=') { $raw = $raw + $(if ($raw.Contains('?')) { '&' } else { '?' }) + 'sslmode=require' }
 
-    function Clean([string]$text) { if ($password) { $text.Replace($password, "***").Replace([Uri]::EscapeDataString($password), "***") } else { $text } }
-    function Invoke-Py([string[]]$argv) {
-        # Python and alembic write progress to stderr; under 'Stop' PowerShell 5.1 would treat that as a failure.
-        $ErrorActionPreference = "Continue"
-        $out = & $py @argv 2>&1 | Out-String
-        $code = $LASTEXITCODE
-        Write-Host (Clean $out).TrimEnd()
-        return $code
-    }
+    . (Join-Path $PSScriptRoot "native-run.ps1")
+    # Runs the venv's Python; success is decided by the exit code only, stderr text is shown, the password is scrubbed.
+    function Invoke-Py([string[]]$argv) { Invoke-Native -Exe $py -ArgumentList $argv -WorkDir $backend -Scrub @($raw, $password) }
 
     $env:BIRGE_DATABASE_URL = $raw
     $env:BIRGE_ENVIRONMENT = "demo"
@@ -65,8 +59,10 @@ try {
             Write-Host "Installing the PostgreSQL driver into backend\.venv only (psycopg[binary]) ..."
             if ((Invoke-Py @("-m", "pip", "install", "--isolated", "--require-virtualenv", "--quiet", "psycopg[binary]>=3.3.10")) -ne 0) { throw "could not install the PostgreSQL driver" }
         }
+        # The driver must come from this venv, never from a user-level or system site-packages.
+        if ((Invoke-Py @("-c", "import psycopg, sys; assert psycopg.__file__.lower().startswith(sys.prefix.lower()), 'psycopg is not from the venv'")) -ne 0) { throw "psycopg is not installed inside backend\.venv" }
         Write-Host "`n[1/4] Read-only check: the target must be the new, empty birge-demo database"
-        if ((Invoke-Py @("..\scripts\supabase_preflight.py", "empty", $ProjectRef)) -ne 0) { throw "Target is not an empty birge-demo database. Nothing was changed." }
+        if ((Invoke-Py @((Join-Path $PSScriptRoot "supabase_preflight.py"), "empty", $ProjectRef)) -ne 0) { throw "Target is not an empty birge-demo database. Nothing was changed." }
         if (-not $Apply) { Write-Host "`nCheck only. Nothing was changed. Re-run with -Apply to migrate and seed." -ForegroundColor Yellow; return }
 
         if ((Read-Host "`nType the project ref ($ProjectRef) to migrate and seed this database") -ne $ProjectRef) { throw "Aborted. Nothing was changed." }
@@ -75,7 +71,7 @@ try {
         Write-Host "`n[3/4] Seed synthetic demo data (no --reset)"
         if ((Invoke-Py @("-m", "app.seed", "--confirm-database", "postgres")) -ne 0) { throw "Seed failed." }
         Write-Host "`n[4/4] Final check"
-        if ((Invoke-Py @("..\scripts\supabase_preflight.py", "final", $ProjectRef)) -ne 0) { throw "Final check failed." }
+        if ((Invoke-Py @((Join-Path $PSScriptRoot "supabase_preflight.py"), "final", $ProjectRef)) -ne 0) { throw "Final check failed." }
         Write-Host "`nDone. The demo database is migrated and seeded with synthetic data." -ForegroundColor Green
     } finally {
         Pop-Location

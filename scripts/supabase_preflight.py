@@ -10,11 +10,16 @@ reached with this URL. Once connected it also checks for Supabase's own `auth` s
 """
 
 import sys
+from pathlib import Path
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
+# Python puts this script's own folder (scripts/) on sys.path, not the caller's, so `app` (in backend/) would not be found.
+# Resolve backend/ from this file's location instead of relying on the current directory or PYTHONPATH.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from app.config import get_settings
+from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.engine import make_url  # noqa: E402
+
+from app.config import get_settings  # noqa: E402
 
 
 def identity_problems(url: str, ref: str) -> list[str]:

@@ -45,6 +45,10 @@ def make_engine(url: str | None = None) -> Engine:
         kwargs["connect_args"] = {"check_same_thread": False}
         if ":memory:" in url or url == "sqlite://":
             kwargs["poolclass"] = StaticPool
+    else:
+        # Hosted PostgreSQL (e.g. Supabase free tier, a shared pooler with a small connection limit): few connections,
+        # checked before use, recycled before the provider's idle timeout.
+        kwargs.update(pool_size=3, max_overflow=2, pool_pre_ping=True, pool_recycle=300)
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 

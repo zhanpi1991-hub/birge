@@ -543,10 +543,11 @@ def seed(db: Session, ref: date | None = None) -> dict[str, int]:
 
 
 def _guard_not_production() -> None:
-    if get_settings().environment == "production":
+    env = get_settings().environment
+    if env not in ("development", "demo"):
         raise SystemExit(
-            "Refusing to run: BIRGE_ENVIRONMENT is 'production'. The seed script creates demo accounts "
-            "with a public password and must never touch a production database."
+            f"Refusing to run: BIRGE_ENVIRONMENT is {env!r}. The seed script creates demo accounts "
+            "with a public password and runs only with BIRGE_ENVIRONMENT=development or demo, never against production."
         )
 
 
@@ -572,8 +573,21 @@ def _confirm_reset(db: Session, assume_yes: bool) -> None:
         raise SystemExit("Aborted. Nothing was changed.")
 
 
+def _confirm_hosted_demo_target() -> None:
+    """In the hosted demo environment the target is a remote database: the operator must type its name back."""
+    from sqlalchemy.engine import make_url
+
+    if get_settings().environment != "demo":
+        return
+    name = make_url(get_settings().database_url).database or ""
+    given = sys.argv[sys.argv.index("--confirm-database") + 1] if "--confirm-database" in sys.argv[:-1] else ""
+    if not name or given != name:
+        raise SystemExit("Refusing to seed the hosted demo database: pass --confirm-database <exact database name>.")
+
+
 if __name__ == "__main__":
     _guard_not_production()
+    _confirm_hosted_demo_target()
     with SessionLocal() as session:
         if "--reset" in sys.argv:
             _confirm_reset(session, assume_yes="--yes" in sys.argv)

@@ -1,6 +1,6 @@
 # Deployment guide
 
-**Status: nothing has been deployed.** This describes how the app is designed to run and what a deployment must configure. It was written from the code and verified only on a developer machine (Windows, SQLite). PostgreSQL, HTTPS termination and a real reverse proxy have **not** been tested. Run only synthetic data until the items in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and a security/legal review are addressed.
+**Status: nothing has been deployed.** For the free-tier public *demo* (Vercel + Render + Supabase, synthetic data) see [DEPLOY_DEMO.md](DEPLOY_DEMO.md). This describes how the app is designed to run and what a deployment must configure. It was written from the code and verified only on a developer machine (Windows, SQLite). PostgreSQL, HTTPS termination and a real reverse proxy have **not** been tested. Run only synthetic data until the items in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and a security/legal review are addressed.
 
 ## Topology
 Browser → Next.js (port 3000) → `/api/*` rewritten to FastAPI (port 8000, `next.config.ts`). The browser only talks to the Next.js origin, so the session cookie is same-origin. Keep the API port private (bind it to loopback or a private network); expose only the web server, over HTTPS.

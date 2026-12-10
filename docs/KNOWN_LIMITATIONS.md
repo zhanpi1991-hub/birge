@@ -25,6 +25,9 @@ Authentication with session cookie; three roles enforced server-side; organizati
 ## Added in Mission 03 (see [ENGINEERING_SPRINT_REPORT.md](ENGINEERING_SPRINT_REPORT.md))
 Bounded identifiers and control-character rejection, proxy-aware login throttling, a database-level one-active-plan rule, audited observation reads, seed-script safeguards, production start-up validation, and a deployment guide. Remaining engineering gaps: list endpoints are not paginated and issue several queries per case (acceptable at demo scale, not measured beyond it); login throttling still resets on restart and is per process; the one-proxy-hop `X-Forwarded-For` assumption is unit-tested but was not observed end to end against a real Next.js proxy; field-level validation messages show API field names.
 
+## Hosted public demo
+`BIRGE_ENVIRONMENT=demo` (see [DEPLOY_DEMO.md](DEPLOY_DEMO.md)) is a guarded, synthetic-data-only configuration. Nothing is deployed from this repository yet. Not verified: Vercel, Render or Supabase themselves (cold starts, session pooler, rewrite and cookie behaviour end to end), and Python 3.12 on Render (developed and tested on Python 3.15). Anyone can write to a public demo; there are no backups on the free database plan.
+
 ## First-admin bootstrap
 `python -m app.bootstrap_admin` (see [DEPLOYMENT.md](DEPLOYMENT.md)) is single-use by design and needs an empty PostgreSQL database at the migration head. Not provided: password reset or admin recovery, MFA, a forced first password change. Not verified against Supabase, only a local PostgreSQL 16.
 

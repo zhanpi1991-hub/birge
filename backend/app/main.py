@@ -6,22 +6,29 @@ from sqlalchemy.exc import DataError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import i18n
-from app.config import get_settings, production_config_errors
+from app.config import ENVIRONMENTS, demo_config_errors, get_settings, production_config_errors
 from app.routers import activities, auth, child, children, demo, family, family_hub, insights, intelligence, plans, reports, users
 
 
 def create_app() -> FastAPI:
     s = get_settings()
+    if s.environment not in ENVIRONMENTS:
+        raise RuntimeError(f"BIRGE_ENVIRONMENT must be one of {', '.join(ENVIRONMENTS)} (got an unknown value)")
     prod = s.environment == "production"
+    hosted = s.environment in ("production", "demo")  # hardened: no API docs, strict start-up checks
     if prod:
         problems = production_config_errors(s)
-        if problems:
-            raise RuntimeError(problems[0])
+    elif s.environment == "demo":
+        problems = demo_config_errors(s)
+    else:
+        problems = []
+    if problems:
+        raise RuntimeError(problems[0])
     app = FastAPI(
         title="BIRGE API",
         version="0.1.0",
-        docs_url=None if prod else "/api/docs",
-        openapi_url=None if prod else "/api/openapi.json",
+        docs_url=None if hosted else "/api/docs",
+        openapi_url=None if hosted else "/api/openapi.json",
         redoc_url=None,
     )
     origins = [o.strip() for o in s.cors_origins.split(",") if o.strip()]

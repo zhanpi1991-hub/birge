@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Me, Role } from "@/lib/types";
-import { cx } from "./ui";
+import { Alert, cx } from "./ui";
 
 interface DemoAccount {
   email: string;
@@ -23,6 +23,7 @@ export function DemoSwitcher({ variant = "panel" }: { variant?: "panel" | "bar" 
   const router = useRouter();
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -38,10 +39,14 @@ export function DemoSwitcher({ variant = "panel" }: { variant?: "panel" | "bar" 
 
   async function go(a: DemoAccount) {
     setBusy(true);
+    setError(null);
     try {
       const m = await api<Me>("/demo/login", { method: "POST", body: { email: a.email } });
       switchTo(m);
       router.replace(homeFor(m.role));
+    } catch (x) {
+      // Never fail silently: e.g. a rejected Origin (403) or an unreachable API must be visible, not look like a dead button.
+      setError(errorMessage(x));
     } finally {
       setBusy(false);
     }
@@ -68,6 +73,11 @@ export function DemoSwitcher({ variant = "panel" }: { variant?: "panel" | "bar" 
           </button>
         ))}
       </div>
+      {error && (
+        <div className="mt-3">
+          <Alert>{error}</Alert>
+        </div>
+      )}
     </section>
   );
 }
